@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg-color: #f3f4f6; --header-bg: #3043A6; --header-text: #f8fafc; --border-color: #e5e7eb; --row-alt: #fbfbfc; --accent: #38bdf8; }
+    body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); margin: 0; padding: 20px; color: #333; }
+    
+    .app-nav { background: var(--header-bg); padding: 0 20px; display: flex; align-items: center; margin-bottom: 15px; border-radius: 8px; }
+    .nav-brand { color: white; font-weight: 700; font-size: 1.2rem; margin-right: 30px; }
+    .nav-links { display: flex; gap: 10px; }
+    .nav-btn { background: transparent; color: #cbd5e1; border: none; padding: 15px 20px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.95rem; }
+    .nav-btn:hover { color: white; background: #e2e8f0; color: #0f172a;}
+    .nav-btn.active { color: #f8fafc; border-bottom: 3px solid #60a5fa; background: #24327d;}
+    
+    .btn { padding: 10px 18px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; color: white; margin-left: 10px; transition: 0.2s;}
+    .btn-sync { background-color: #2563eb; } .btn-sync:hover { background-color: #1d4ed8; }
+    .btn-reset { background-color: #64748b; font-size: 0.8rem; padding: 8px 12px;} .btn-reset:hover { background-color: #475569; }
+    .btn-export { background-color: #8b5cf6; } .btn-export:hover { background-color: #7c3aed; }
+    .btn-afo { background-color: #0f766e; } .btn-afo:hover { background-color: #0f5c56; }
+    .btn-insight { background-color: #f59e0b; color: #fff; } .btn-insight:hover { background-color: #d97706; }
+    
+    .macro-bar { display: flex; justify-content: space-between; margin-bottom: 15px; align-items: center;}
+    .global-search { width: 300px; padding: 10px 15px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.9rem; outline: none; }
+    .global-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #e0f2fe; }
+
+    /* Insights Panel */
+    .insights-panel { display: none; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+    .insights-panel.active { display: block; animation: fadeIn 0.3s ease-in-out; }
+    .insights-header { font-size: 1.1rem; font-weight: 700; color: #92400e; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
+    .insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+    .insight-card { background: #fff; border: 1px solid #fde68a; padding: 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .insight-title { font-size: 0.85rem; font-weight: 700; color: #b45309; text-transform: uppercase; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .insight-text { font-size: 0.85rem; color: #475569; line-height: 1.4; }
+    .insight-step { font-family: monospace; background: #f1f5f9; padding: 4px 8px; border-radius: 4px; margin-top: 4px; font-size: 0.8rem; color: #334155; border-left: 3px solid #cbd5e1;}
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .filters-wrapper { background: #fff; padding: 15px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 20px; }
+    .filters-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 15px; }
+    .filter-group { display: flex; flex-direction: column; gap: 4px; flex: 1 1 11%; min-width: 140px; position: relative; }
+    .filter-group label { font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+    
+    .custom-select-btn { padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.8rem; cursor: pointer; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: none;}
+    .custom-select-btn:hover { border-color: #94a3b8; }
+    .custom-select-panel { display: none; position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); z-index: 100; margin-top: 4px; padding: 8px; max-height: 250px; overflow-y: auto; }
+    .custom-select-panel.active { display: block; }
+    .custom-search { width: 100%; padding: 6px; border: 1px solid #e2e8f0; border-radius: 4px; margin-bottom: 8px; font-size: 0.8rem; box-sizing: border-box; outline:none; }
+    .custom-search:focus { border-color:#38bdf8; }
+    .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; padding: 4px 0; cursor: pointer; color: #1e293b;}
+    .checkbox-item input { margin: 0; cursor: pointer; }
+    
+    .native-select, .native-input { padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.85rem; outline: none; background: #fff; cursor: pointer; }
+    .native-input { width: 55px; text-align: center; font-weight: 600; }
+    .controls-row { display: flex; gap: 15px; align-items: flex-end; padding-top: 15px; border-top: 2px dashed #e2e8f0; flex-wrap: wrap; }
+    
+    /* Table & Matrix */
+    .table-wrapper { background-color: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; max-height: 55vh; position: relative; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    .loading-msg { text-align: center; padding: 50px; font-weight: bold; color: #64748b; }
+    .bot-grid th, .bot-grid td { padding: 6px 12px; border: 1px solid #e2e8f0; text-align: right; font-size: 0.85rem; vertical-align: middle; }
+    
+    .bot-grid th { position: sticky; background: var(--header-bg); color: var(--header-text); font-weight: 600; text-align: center; white-space: nowrap; }
+    .sortable-header { cursor: pointer; user-select: none; transition: background 0.2s; }
+    .sortable-header:hover { background-color: #24327d !important; }
+    .bot-grid thead tr:first-child th { top: 0; z-index: 40; height: 35px; border-bottom: none; }
+    .bot-grid thead tr:nth-child(2) th { top: 35px; z-index: 40; height: 35px; font-size: 0.8rem; background: #24327d; border-top: 1px solid #4a5fc1; }
+    
+    .bot-grid th:first-child, .bot-grid td:first-child { position: sticky; left: 0; z-index: 50; background: #f8fafc; text-align: left; font-weight: 600; min-width: 250px; max-width: 450px; border-right: 2px solid #cbd5e1; }
+    .bot-grid thead tr:first-child th:first-child { z-index: 60; background: var(--header-bg); }
+    .bot-grid thead tr:nth-child(2) th:first-child { z-index: 60; background: #24327d; }
+    
+    .row-total td { position: sticky; top: 70px; z-index: 38; background-color: #e2e8f0 !important; font-weight: 800 !important; color: #0f172a; border-top: 3px solid #94a3b8; border-bottom: 3px solid #94a3b8; box-shadow: 0 4px 6px -4px rgba(0,0,0,0.2); }
+    .row-total td:first-child { z-index: 58 !important; }
+    
+    .col-divider { border-right: 2px solid #cbd5e1 !important; }
+    tr:nth-child(even) td { background-color: var(--row-alt); }
+    tr:nth-child(even) td:first-child { background-color: #f1f5f9; }
+
+    /* Hierarchy Drill-Down Toggles & Badges */
+    .expand-btn { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; cursor: pointer; color: #2563eb; font-weight: 800; font-size: 1rem; user-select: none; background:#eff6ff; border-radius:4px; margin-right:8px; border: 1px solid #bfdbfe; transition: 0.1s; flex-shrink: 0;}
+    .expand-btn:hover { color: #1d4ed8; background:#dbeafe; transform: scale(1.05);}
+    .level-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background-color: #94a3b8; margin-right: 14px; margin-left: 6px; flex-shrink: 0;}
+    .pct-badge { color: #94a3b8; font-size: 0.75rem; font-weight: 700; margin-left: 8px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0; white-space: nowrap; flex-shrink: 0;}
+
+    /* Export Modal Elements */
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.7); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); }
+    .modal-content { background: #fff; border-radius: 12px; width: 550px; padding: 25px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+    .modal-header { font-size: 1.2rem; font-weight: 700; color: #0f172a; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+    .modal-row { margin-bottom: 15px; }
+    .modal-row label { display: block; font-size: 0.8rem; font-weight: 700; color: #64748b; margin-bottom: 6px; text-transform: uppercase; }
+    .checkbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px; }
+  </style>
+</head>
+<body>
+
+  <div class="app-nav">
+    <div class="nav-brand">Sales & Forecast Universe</div>
+    <div class="nav-links">
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=Piloting'">Macro Piloting</button>
+      <button class="nav-btn active" onclick="window.top.location.href='{{APP_URL}}?page=ModelSummary'">Model Summary</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=CityStore'">City & Store</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=GridSize'">Grid Size</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=ShortageCorrection'">Shortage Correction</button>
+    </div>
+  </div>
+
+  <div class="macro-bar">
+    <div>
+      <input type="text" id="global-search" class="global-search" placeholder="🔍 Search by Code, Name, Typology..." onkeyup="handleSearchDebounce()">
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button class="btn btn-insight" onclick="toggleInsights()">💡 Smart Insights</button>
+      <button class="btn btn-afo" id="btn-afo" onclick="triggerAFOSync()">📥 Rewrite Source Data</button>
+      <button class="btn btn-export" onclick="window.openExportModal()">📤 Custom Export</button>
+      <button class="btn btn-reset" onclick="resetAllFilters()">🗑 Reset All Filters</button>
+      <button class="btn btn-sync" id="btn-sync" onclick="triggerServerSync()">🔄 Refresh Source Data</button>
+    </div>
+  </div>
+
+  <div class="insights-panel" id="insights-panel">
+    <div class="insights-header">💡 Automated Analysis & Growth Signals</div>
+    <div class="insights-grid" id="insights-container">
+        </div>
+  </div>
+
+  <div class="filters-wrapper">
+    <div class="filters-grid" id="custom-filters-container"></div>
+    <div class="controls-row">
+      <div class="filter-group">
+        <label>Display View</label>
+        <select id="ctrl-group" class="native-select" onchange="renderTable()" style="border-color:#38bdf8; font-weight:600; background-color:#f0f9ff; color:#0369a1;">
+          <option value="tree">Hierarchy View</option>
+          <option value="spt">Sport</option>
+          <option value="dep">Department</option>
+          <option value="sdep">SubDepartment</option>
+          <option value="fam">Family</option>
+          <option value="typ">Typology</option>
+          <option value="dsm">DSM</option>
+          <option value="mod">Model</option>
+          <option value="nop">NOP</option>
+          <option value="abc">Code ABC</option>
+          <option value="rng">Range</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Metric Display</label>
+        <select id="ctrl-metric" class="native-select" onchange="renderTable()" style="font-weight:600;">
+          <option value="v">Sales Value</option>
+          <option value="q">Sales Quantity</option>
+          <option value="m">% Sales Margin</option>
+          <option value="p" style="color:#0f766e; font-weight:700;">Sales Potential (PWPS)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Aggregation</label>
+        <select id="ctrl-agg" class="native-select" onchange="renderTable()">
+          <option value="sum">Summation</option>
+          <option value="avg">Average (AWS)</option>
+        </select>
+      </div>
+      
+      <div class="filter-group">
+        <label>Range Ref Year</label>
+        <select id="ctrl-range-year" class="native-select" onchange="recomputeTrueRanges()" style="border-color:#eab308; background-color:#fefce8; color:#a16207; font-weight:600;">
+          </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Display Limit (Overall)</label>
+        <div style="display:flex; align-items:center; gap: 8px;">
+          <select id="ctrl-limit-mode" class="native-select" onchange="renderTable()" style="width:90px;">
+            <option value="all">All Data</option>
+            <option value="top">Top</option>
+            <option value="bot">Bottom</option>
+          </select>
+          <input type="number" id="ctrl-limit-n" min="1" value="10" onchange="renderTable()" class="native-input">
+        </div>
+      </div>
+      
+      <div class="filter-group">
+        <label>Price Range (ASP)</label>
+        <div style="display:flex; align-items:center; gap: 4px;">
+          <input type="number" id="f-min-price" placeholder="Min ₹" onchange="triggerYTDRebuild()" class="native-input" style="width:55px;">
+          <span style="font-weight:700; color:#64748b; font-size:0.8rem;">-</span>
+          <input type="number" id="f-max-price" placeholder="Max ₹" onchange="triggerYTDRebuild()" class="native-input" style="width:55px;">
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label>YTD Week Range</label>
+        <div style="display:flex; align-items:center; gap: 8px;">
+          <input type="number" id="f-start" min="1" max="53" value="1" onchange="triggerYTDRebuild()" class="native-input">
+          <span style="font-weight:700; color:#64748b; font-size:0.8rem;">TO</span>
+          <input type="number" id="f-end" min="1" max="53" value="20" onchange="triggerYTDRebuild()" class="native-input">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrapper" onclick="closeAllPanels(event)">
+    <table id="bot-table" class="bot-grid">
+      <thead id="bot-head"></thead>
+      <tbody id="bot-body">
+        <tr><td class="loading-msg">Fetching Model Data Lake...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div id="export-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">📤 Generate Custom Export</div>
+      
+      <div class="modal-row">
+        <label>1. Target Tab Name (in External Excel Workbook)</label>
+        <input type="text" id="exp-tab-name" class="native-select" style="width:100%; border:1px solid #94a3b8;" placeholder="e.g. Q3_Model_Dump">
+      </div>
+
+      <div style="display:flex; gap:15px;" class="modal-row">
+        <div style="flex:1;">
+          <label>2. Export Level</label>
+          <select id="exp-level" class="native-select" style="width:100%;">
+            <option value="spt">Sport</option>
+            <option value="dep">Department</option>
+            <option value="sdep">SubDepartment</option>
+            <option value="fam">Family</option>
+            <option value="typ">Typology</option>
+            <option value="dsm">DSM</option>
+            <option value="mod">Model</option>
+            <option value="itm">Item</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label>3. Target Year</label>
+          <select id="exp-year" class="native-select" style="width:100%;"></select>
+        </div>
+      </div>
+
+      <div class="modal-row">
+        <label>4. Data Depth</label>
+        <div style="display:flex; gap:15px; margin-top:5px;">
+          <label class="checkbox-item"><input type="radio" name="exp-depth" value="overall" checked> Overall Year Total</label>
+          <label class="checkbox-item"><input type="radio" name="exp-depth" value="wow"> Week-on-Week Breakdown (Wk 1-53)</label>
+        </div>
+      </div>
+
+      <div class="modal-row">
+        <label>5. Metrics to Include</label>
+        <div class="checkbox-grid">
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-v" checked> Sales Value</label>
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-q" checked> Sales Quantity</label>
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-asp"> ASP (Average Selling Price)</label>
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-mabs"> Absolute Margin Value</label>
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-mpct"> Margin %</label>
+          <label class="checkbox-item"><input type="checkbox" id="exp-m-pwps"> Sales Potential (PWPS)</label>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-reset" onclick="window.closeExportModal()">Cancel</button>
+        <button class="btn btn-export" id="btn-run-export" onclick="runExportEngine()">🚀 Push to Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allData = [];
+    let cachedYTD = []; // PRE-COMPUTE ENGINE SNAPSHOT
+    let filteredData = [];
+    let activeForecastModels = new Set();
+    let activeForecastItems = new Set(); 
+    let globalStoreCounts = {}; 
+    let globalShortageMap = {}; 
+    let globalItemPWPS = {}; // Time-Weighted PWPS Registry
+    let maxYear = 2026;
+    let targetChannels = ['SALE TO CUSTOMERS', 'Sales with Others', 'External Marketplace', 'Internet'];
+    let expandedNodes = new Set();
+    
+    let itemRangeMap = {}; 
+    let modelRangeMap = {}; 
+    
+    let sortCol = 'NAME'; 
+    let sortDir = 'asc';
+    let searchDebounceTimeout;
+
+    const filterDefs = [
+      { id: 'rng', label: 'Range' }, { id: 'abc', label: 'Code ABC' },
+      { id: 'spt', label: 'Sport' }, { id: 'dep', label: 'Department' },
+      { id: 'sdep', label: 'SubDept' }, { id: 'nop', label: 'NOP' },
+      { id: 'dsm', label: 'DSM' }, { id: 'fam', label: 'Family' }, { id: 'mod', label: 'Model' }
+    ];
+    let selectedFilters = { rng:[], abc:[], spt:[], dep:[], sdep:[], nop:[], dsm:[], fam:[], mod:[] };
+    let activePanelId = null;
+
+    // --- GLOBAL SEARCH HIJACK (CTRL+F / CMD+F) ---
+    document.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        let sb = document.getElementById('global-search');
+        sb.focus();
+        sb.select();
+      }
+    });
+
+    function getISOWeek() {
+      let date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() + 3 - (date.getDay() + 6) % 7);
+      let week1 = new Date(date.getFullYear(), 0, 4);
+      return 1 + Math.round(((date.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+    }
+
+    window.onload = function() {
+      let currentWeek = getISOWeek();
+      let defaultWk = currentWeek - 1;
+      if (defaultWk < 1) defaultWk = 1; if (defaultWk > 53) defaultWk = 53;
+      document.getElementById('f-end').value = defaultWk;
+
+      google.script.run.withSuccessHandler(initDashboard)
+        .withFailureHandler(e => document.getElementById('bot-body').innerHTML = `<tr><td style="color:red;">Error: ${e.message}</td></tr>`)
+        .getGridSizeInitData();
+    };
+
+    function triggerAFOSync() {
+      const btn = document.getElementById('btn-afo');
+      btn.disabled = true; btn.textContent = '⏳ Writing...';
+      google.script.run.withSuccessHandler(res => {
+        btn.textContent = '✅ Done! Rebuilding...'; triggerServerSync(); 
+      }).withFailureHandler(err => {
+        btn.disabled = false; btn.textContent = '📥 Rewrite Source Data'; alert("Sync Error: " + err.message);
+      }).importAFOData();
+    }
+
+    function triggerServerSync() {
+      const btn = document.getElementById('btn-sync');
+      btn.disabled = true; btn.textContent = '⏳ Compressing Data Lake...';
+      google.script.run.withSuccessHandler(res => {
+        alert("Sync Complete!"); window.location.reload();
+      }).withFailureHandler(err => {
+        btn.disabled = false; btn.textContent = '🔄 Refresh Source Data'; alert(err.message);
+      }).syncBotLevelData();
+    }
+
+    function initDashboard(payloadStr) {
+      let payload = JSON.parse(payloadStr);
+      allData = JSON.parse(payload.history || '[]');
+      globalStoreCounts = payload.storeCounts || {}; 
+      globalShortageMap = payload.shortage || {}; 
+      
+      let forecast = payload.forecast || {};
+      Object.keys(forecast).forEach(mCode => {
+          activeForecastModels.add(mCode);
+          if (forecast[mCode].items) {
+             Object.keys(forecast[mCode].items).forEach(iCode => {
+                 activeForecastItems.add(iCode);
+             });
+          }
+      });
+
+      if(allData.length === 0) {
+        document.getElementById('bot-body').innerHTML = `<tr><td class="loading-msg">Cache Empty. Please click "Refresh Source Data".</td></tr>`;
+        return;
+      }
+      
+      let yearSet = new Set();
+      allData.forEach(r => Object.keys(r.w).forEach(k => yearSet.add(parseInt(k.split('.')[1]))));
+      let yrs = Array.from(yearSet).sort();
+      maxYear = yrs.length > 0 ? yrs[yrs.length - 1] : 2026;
+      
+      let expYearSelect = document.getElementById('exp-year');
+      let rangeYearSelect = document.getElementById('ctrl-range-year');
+      expYearSelect.innerHTML = ''; rangeYearSelect.innerHTML = '';
+      
+      yrs.reverse().forEach(y => {
+         expYearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+         rangeYearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+      });
+
+      recomputeTrueRanges(); // Triggers YTD rebuild automatically at the end
+    }
+
+    // --- RANGE RESOLVER ---
+    function recomputeTrueRanges() {
+      let refYear = parseInt(document.getElementById('ctrl-range-year').value) || maxYear;
+      let itemRanges = {}; 
+      itemRangeMap = {}; 
+      
+      allData.forEach(r => {
+          let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : r.mod?.trim().toUpperCase();
+          let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : r.itm?.trim().toUpperCase();
+          if (!iCode) iCode = mCode || 'UNK';
+          if (!mCode) return;
+
+          if (!itemRanges[iCode]) { itemRanges[iCode] = { mCode: mCode, counts: {}, maxWk: -1, lastRng: '', activeWeeksSet: new Set() }; }
+          for (let w = 1; w <= 53; w++) {
+              let k = `${w}.${refYear}`;
+              if (r.w[k] && (r.w[k].q > 0 || r.w[k].v !== 0)) {
+                  itemRanges[iCode].activeWeeksSet.add(w); 
+                  let rng = String(r.rng || '').trim();
+                  if (rng) {
+                      itemRanges[iCode].counts[rng] = (itemRanges[iCode].counts[rng] || 0) + 1;
+                      if (w > itemRanges[iCode].maxWk) { itemRanges[iCode].maxWk = w; itemRanges[iCode].lastRng = rng; }
+                  }
+              }
+          }
+      });
+
+      let resolvedItems = {};
+      Object.keys(itemRanges).forEach(iCode => {
+          let d = itemRanges[iCode];
+          if (d.maxWk === -1) return; 
+          if (refYear === maxYear) { resolvedItems[iCode] = d.lastRng; } 
+          else {
+              let best = ''; let max = -1;
+              Object.entries(d.counts).forEach(([rg, c]) => { if (c > max) { max = c; best = rg; } });
+              resolvedItems[iCode] = best;
+          }
+          itemRangeMap[iCode] = resolvedItems[iCode]; 
+      });
+
+      modelRangeMap = {};
+      let modCounts = {};
+      Object.keys(itemRanges).forEach(iCode => {
+          let mCode = itemRanges[iCode].mCode;
+          let rng = resolvedItems[iCode];
+          let isWorthy = (refYear === maxYear) ? activeForecastItems.has(iCode) : (itemRanges[iCode].activeWeeksSet.size >= 5);
+          if (rng && isWorthy) {
+              if (!modCounts[mCode]) modCounts[mCode] = {};
+              modCounts[mCode][rng] = (modCounts[mCode][rng] || 0) + 1;
+          }
+      });
+
+      Object.keys(modCounts).forEach(mCode => {
+          let counts = modCounts[mCode];
+          let keys = Object.keys(counts);
+          if (keys.length === 1) {
+              let rngStr = keys[0];
+              if (!rngStr.toLowerCase().startsWith('r ')) rngStr = 'R ' + rngStr.replace(/\D/g, '');
+              modelRangeMap[mCode] = rngStr;
+          } else {
+              let arr = keys.map(k => ({ rng: k.replace(/\D/g, ''), cnt: counts[k] })).sort((a,b) => b.cnt - a.cnt);
+              modelRangeMap[mCode] = arr.map(x => `R ${x.rng} (${x.cnt})`).join(' : ');
+          }
+      });
+
+      allData.forEach(r => {
+          let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : r.mod?.trim().toUpperCase();
+          r.trueRng = modelRangeMap[mCode] || '';
+      });
+
+      buildCustomFilterUI();
+      triggerYTDRebuild(); // Build the new high-speed cache
+    }
+
+    function getBlendedStoreCountForWeek(targetYear, w, famCode, rangeStr) {
+        let season = ''; let seasonYear = targetYear;
+        if (w >= 1 && w <= 4) { season = 'FW'; seasonYear = targetYear - 1; }
+        else if (w >= 5 && w <= 35) { season = 'SS'; }
+        else { season = 'FW'; }
+        
+        let seasonKey = season + seasonYear;
+        if (!globalStoreCounts[seasonKey] && globalStoreCounts['SS' + seasonYear]) seasonKey = 'SS' + seasonYear;
+
+        let rawRngNum = String(rangeStr).replace(/\D/g, ''); 
+        if (!rawRngNum) rawRngNum = '4'; 
+
+        if (globalStoreCounts[seasonKey] && globalStoreCounts[seasonKey][famCode]) {
+            return globalStoreCounts[seasonKey][famCode][rawRngNum] || 0;
+        }
+        return 0;
+    }
+
+    // --- PRE-COMPUTE ENGINE (TIME-WEIGHTED PWPS & COLLISION MAX-FOOTPRINT) ---
+    function triggerYTDRebuild() {
+      const startWk = parseInt(document.getElementById('f-start').value) || 1;
+      const endWk = parseInt(document.getElementById('f-end').value) || 53;
+      const minPriceInput = parseFloat(document.getElementById('f-min-price').value);
+      const maxPriceInput = parseFloat(document.getElementById('f-max-price').value);
+      const hasPriceFilter = !isNaN(minPriceInput) || !isNaN(maxPriceInput);
+      const minPrice = isNaN(minPriceInput) ? 0 : minPriceInput;
+      const maxPrice = isNaN(maxPriceInput) ? Infinity : maxPriceInput;
+
+      // Price Filtering
+      let validModels = new Set();
+      if (hasPriceFilter) {
+          let modelASPs = {};
+          allData.forEach(r => {
+              let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : (r.mod ? r.mod.trim().toUpperCase() : '');
+              if (!modelASPs[mCode]) modelASPs[mCode] = {v:0, q:0};
+              for(let w = startWk; w <= endWk; w++) {
+                  if(r.w[`${w}.${maxYear}`]) {
+                      modelASPs[mCode].v += r.w[`${w}.${maxYear}`].v || 0;
+                      modelASPs[mCode].q += r.w[`${w}.${maxYear}`].q || 0;
+                  }
+              }
+          });
+          Object.keys(modelASPs).forEach(mc => {
+              let asp = modelASPs[mc].q > 0 ? (modelASPs[mc].v / modelASPs[mc].q) : 0;
+              if (asp >= minPrice && asp <= maxPrice) validModels.add(mc);
+          });
+      }
+
+      cachedYTD = [];
+      let itemYTD = {}; 
+      const createEmptyAgg = () => ({v:0, q:0, m:0, minWk:99, shtg_sum:0, shtg_cnt:0});
+
+      // Pass 1: Aggregate standard row data AND build OVERALL Item footprint dictionary
+      allData.forEach(r => {
+          let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : (r.mod ? r.mod.trim().toUpperCase() : '');
+          if (hasPriceFilter && !validModels.has(mCode)) return; 
+
+          let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : r.itm?.trim().toUpperCase();
+          if(!iCode) iCode = mCode || 'UNK';
+          
+          let rCh = String(r.ch).toUpperCase();
+          let famCode = (r.fam && r.fam.includes('::')) ? r.fam.split('::')[1].trim().toUpperCase() : r.fam?.trim().toUpperCase();
+          
+          if (!itemYTD[iCode]) itemYTD[iCode] = { famCode: famCode, chans: {} };
+          if (!itemYTD[iCode].chans['OVERALL']) itemYTD[iCode].chans['OVERALL'] = { y:{}, y1:{}, y2:{}, y3:{} };
+          if (!itemYTD[iCode].chans[rCh]) itemYTD[iCode].chans[rCh] = { y:{}, y1:{}, y2:{}, y3:{} };
+          
+          let rowAgg = { y: createEmptyAgg(), y1: createEmptyAgg(), y2: createEmptyAgg(), y3: createEmptyAgg() };
+          
+          for(let w = 1; w <= 53; w++) {
+              ['y', 'y1', 'y2', 'y3'].forEach((yKey, idx) => {
+                  let yr = maxYear - idx;
+                  let wkStr = `${w}.${yr}`;
+                  
+                  if(r.w[wkStr] && r.w[wkStr].q > 0) rowAgg[yKey].minWk = Math.min(rowAgg[yKey].minWk, w);
+                  
+                  if (r.w[wkStr] && (r.w[wkStr].v !== 0 || r.w[wkStr].q > 0)) {
+                      let currentRngNum = parseInt(String(r.rng || '').replace(/\D/g, '')) || 4;
+
+                      // OVERALL Tracker (Solves Fix 2: Same-Week Collision max footprint)
+                      if (!itemYTD[iCode].chans['OVERALL'][yKey][w]) {
+                          itemYTD[iCode].chans['OVERALL'][yKey][w] = {v:0, q:0, rng: currentRngNum};
+                      } else {
+                          // Math.min forces the smallest range number (which means largest footprint) to lock in
+                          itemYTD[iCode].chans['OVERALL'][yKey][w].rng = Math.min(itemYTD[iCode].chans['OVERALL'][yKey][w].rng, currentRngNum);
+                      }
+                      itemYTD[iCode].chans['OVERALL'][yKey][w].v += r.w[wkStr].v;
+                      itemYTD[iCode].chans['OVERALL'][yKey][w].q += r.w[wkStr].q;
+
+                      // Channel specific tracking
+                      if (!itemYTD[iCode].chans[rCh][yKey][w]) itemYTD[iCode].chans[rCh][yKey][w] = {v:0, q:0};
+                      itemYTD[iCode].chans[rCh][yKey][w].v += r.w[wkStr].v;
+                      itemYTD[iCode].chans[rCh][yKey][w].q += r.w[wkStr].q;
+                  }
+                  
+                  if (w >= startWk && w <= endWk && r.w[wkStr]) {
+                      rowAgg[yKey].v += r.w[wkStr].v; 
+                      rowAgg[yKey].q += r.w[wkStr].q; 
+                      rowAgg[yKey].m += r.w[wkStr].m; 
+                      let sVal = globalShortageMap[iCode] ? globalShortageMap[iCode][wkStr] : (globalShortageMap[mCode] ? globalShortageMap[mCode][wkStr] : undefined);
+                      if (sVal !== undefined) { rowAgg[yKey].shtg_sum += sVal; rowAgg[yKey].shtg_cnt += 1; }
+                  }
+              });
+          }
+          
+          r.preAgg = rowAgg; 
+          cachedYTD.push(r);
+      });
+
+      // Pass 2: Calculate Exact Time-Weighted PWPS per Item (Solves Fix 1: All Channels Universal Denominator)
+      globalItemPWPS = {};
+      Object.keys(itemYTD).forEach(iCode => {
+          globalItemPWPS[iCode] = {};
+          let itmData = itemYTD[iCode];
+          let overallCh = itmData.chans['OVERALL'];
+          
+          Object.keys(itmData.chans).forEach(ch => {
+              globalItemPWPS[iCode][ch] = {};
+              ['y', 'y1', 'y2', 'y3'].forEach((yKey, idx) => {
+                  let yr = maxYear - idx;
+                  let overallWkMap = overallCh[yKey];
+                  let chWkMap = itmData.chans[ch][yKey];
+                  
+                  // Use the OVERALL timeline to find physical launch week
+                  let minWk = 99;
+                  for (let w = 1; w <= 53; w++) { if (overallWkMap[w] && overallWkMap[w].q > 0) minWk = Math.min(minWk, w); }
+                  
+                  let activeStart = minWk === 99 ? startWk : minWk;
+                  let activeWeeks = endWk - Math.max(startWk, activeStart) + 1;
+                  
+                  let total_v = 0, total_q = 0, total_store_weeks = 0;
+                  let lastKnownRngNum = 4;
+                  if(itemRangeMap[iCode]) {
+                      lastKnownRngNum = parseInt(String(itemRangeMap[iCode]).replace(/\D/g, '')) || 4;
+                  }
+                  
+                  for (let w = Math.max(startWk, activeStart); w <= endWk; w++) {
+                      // Lookup FOOTPRINT from OVERALL timeline (Range trace)
+                      if (overallWkMap[w] && overallWkMap[w].rng) lastKnownRngNum = overallWkMap[w].rng;
+                      let wkStores = getBlendedStoreCountForWeek(yr, w, itmData.famCode, lastKnownRngNum);
+                      total_store_weeks += wkStores;
+                      
+                      // Pull VOLUME from Specific Channel
+                      if (chWkMap[w]) {
+                          total_v += chWkMap[w].v;
+                          total_q += chWkMap[w].q;
+                      }
+                  }
+                  
+                  let avgStores = activeWeeks > 0 ? total_store_weeks / activeWeeks : 0;
+                  let aws_v = activeWeeks > 0 ? total_v / activeWeeks : 0;
+                  let aws_q = activeWeeks > 0 ? total_q / activeWeeks : 0;
+                  
+                  globalItemPWPS[iCode][ch][yKey] = {
+                      pwps_v: avgStores > 0 ? aws_v / avgStores : 0,
+                      pwps_q: avgStores > 0 ? aws_q / avgStores : 0
+                  };
+              });
+          });
+      });
+
+      executeFilterEngine(); 
+    }
+
+    // --- DEBOUNCED UI INTERACTION ---
+    function handleSearchDebounce() {
+        clearTimeout(searchDebounceTimeout);
+        searchDebounceTimeout = setTimeout(executeFilterEngine, 300);
+    }
+
+    function buildCustomFilterUI() {
+      let container = document.getElementById('custom-filters-container');
+      let html = '';
+      filterDefs.forEach(def => {
+        html += `<div class="filter-group">
+            <label>${def.label}</label>
+            <div class="custom-select-btn" id="btn-${def.id}" onclick="togglePanel(event, '${def.id}')">All Selected</div>
+            <div class="custom-select-panel" id="panel-${def.id}">
+              <input type="text" class="custom-search" placeholder="Search..." onkeyup="searchPanel(event, '${def.id}')" onclick="event.stopPropagation()">
+              <div id="list-${def.id}"></div>
+            </div></div>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function togglePanel(e, id) {
+      e.stopPropagation();
+      const panel = document.getElementById(`panel-${id}`);
+      const wasActive = panel.classList.contains('active');
+      closeAllPanels();
+      if(!wasActive) { panel.classList.add('active'); activePanelId = id; }
+    }
+
+    function closeAllPanels() {
+      document.querySelectorAll('.custom-select-panel').forEach(p => p.classList.remove('active'));
+      activePanelId = null; 
+    }
+    
+    function searchPanel(e, id) {
+      const term = e.target.value.toLowerCase();
+      const items = document.querySelectorAll(`#list-${id} .checkbox-item`);
+      items.forEach(item => { item.style.display = item.textContent.toLowerCase().includes(term) ? 'flex' : 'none'; });
+    }
+
+    function handleCheck(id, val) {
+      const arr = selectedFilters[id];
+      const idx = arr.indexOf(val);
+      if(idx > -1) arr.splice(idx, 1); else arr.push(val);
+      document.getElementById(`btn-${id}`).textContent = arr.length === 0 ? 'All Selected' : `${arr.length} Selected`;
+      executeFilterEngine();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('global-search').value = '';
+      document.getElementById('f-min-price').value = '';
+      document.getElementById('f-max-price').value = '';
+      for(let key in selectedFilters) selectedFilters[key] = [];
+      filterDefs.forEach(d => document.getElementById(`btn-${d.id}`).textContent = 'All Selected');
+      triggerYTDRebuild(); 
+    }
+
+    function executeFilterEngine() {
+      const term = document.getElementById('global-search').value.toLowerCase();
+      
+      filteredData = cachedYTD.filter(r => {
+        if(term) {
+          let rowString = `${r.rng} ${r.abc} ${r.spt} ${r.dep} ${r.sdep} ${r.nop} ${r.dsm} ${r.fam} ${r.mod} ${r.itm} ${r.typ} ${r.grp}`.toLowerCase();
+          if(!rowString.includes(term)) return false;
+        }
+        for(let key in selectedFilters) {
+          let valToCheck = (key === 'rng') ? r.trueRng : r[key];
+          if(selectedFilters[key].length > 0 && !selectedFilters[key].includes(valToCheck)) return false;
+        }
+        return true;
+      });
+
+      filterDefs.forEach(def => {
+        if(def.id === activePanelId) return; 
+        let validOptions = new Set(filteredData.map(r => (def.id === 'rng') ? r.trueRng : r[def.id]).filter(Boolean));
+        let listHtml = '';
+        Array.from(validOptions).sort().forEach(val => {
+          let isChecked = selectedFilters[def.id].includes(val) ? 'checked' : '';
+          let safeVal = val.replace(/"/g, '&quot;');
+          let displayVal = val.includes('::') ? `${val.split('::')[0]} <span style="color:#94a3b8; font-size:0.75rem;">[${val.split('::')[1]}]</span>` : val;
+          listHtml += `<label class="checkbox-item" onclick="event.stopPropagation()"><input type="checkbox" value="${safeVal}" ${isChecked} onchange="handleCheck('${def.id}', this.value)">${displayVal}</label>`;
+        });
+        document.getElementById(`list-${def.id}`).innerHTML = listHtml;
+      });
+      renderTable();
+    }
+
+    function setSort(colId) {
+      if (sortCol === colId) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      else { sortCol = colId; sortDir = 'desc'; }
+      renderTable();
+    }
+
+    function getSortIcon(colId) {
+      if (sortCol !== colId) return '';
+      return sortDir === 'asc' ? ' <span style="color:#38bdf8;">▲</span>' : ' <span style="color:#38bdf8;">▼</span>';
+    }
+
+    window.toggleTreeNode = function(id, e) {
+      e.stopPropagation();
+      if (expandedNodes.has(id)) expandedNodes.delete(id);
+      else expandedNodes.add(id);
+      renderTable();
+    }
+
+    // --- INSTANT RENDER ENGINE ---
+    function renderTable() {
+      const startWk = parseInt(document.getElementById('f-start').value);
+      const endWk = parseInt(document.getElementById('f-end').value);
+      const groupBy = document.getElementById('ctrl-group').value;
+      
+      const metric = document.getElementById('ctrl-metric').value;
+      const agg = document.getElementById('ctrl-agg').value;
+      const limitMode = document.getElementById('ctrl-limit-mode').value;
+      const limitN = parseInt(document.getElementById('ctrl-limit-n').value) || 10;
+      
+      const thead = document.getElementById('bot-head');
+      const tbody = document.getElementById('bot-body');
+
+      if(filteredData.length === 0) {
+        thead.innerHTML = ''; tbody.innerHTML = `<tr><td class="loading-msg">No data matches these filters.</td></tr>`; 
+        generateInsights([], null, metric, endWk);
+        return;
+      }
+
+      function calcValue(dataObj, isMicroLevel) {
+        if(metric === 'm') return dataObj.v === 0 ? 0 : (dataObj.m / dataObj.v) * 100;
+        if(metric === 'p') return isMicroLevel ? dataObj.pwps_q : dataObj.pwps_v; 
+        
+        let raw = metric === 'q' ? dataObj.q : dataObj.v;
+        if (agg === 'avg') {
+            let implant = dataObj.minWk === 99 ? startWk : dataObj.minWk;
+            let den = endWk - Math.max(startWk, implant) + 1;
+            return den <= 0 ? 0 : (raw / den);
+        }
+        return raw;
+      }
+      
+      function getSortValue(dataObj, isMicroLevel) {
+        if(metric === 'm') return dataObj.m; 
+        if(metric === 'p') return isMicroLevel ? dataObj.pwps_q : dataObj.pwps_v;
+        
+        let raw = metric === 'q' ? dataObj.q : dataObj.v;
+        if (agg === 'avg') {
+            let implant = dataObj.minWk === 99 ? startWk : dataObj.minWk;
+            let den = endWk - Math.max(startWk, implant) + 1;
+            return den <= 0 ? 0 : (raw / den);
+        }
+        return raw;
+      }
+
+      const createEmptyAgg = () => ({v:0, q:0, m:0, pwps_v:0, pwps_q:0, minWk:99, shtg_sum:0, shtg_cnt:0});
+
+      let grandTotal = { OVERALL: { y: createEmptyAgg(), y1: createEmptyAgg(), y2: createEmptyAgg(), y3: createEmptyAgg() } };
+      let grandTotalItemsSet = new Set();
+      targetChannels.forEach(ch => grandTotal[ch.toUpperCase()] = { y: createEmptyAgg(), y1: createEmptyAgg(), y2: createEmptyAgg(), y3: createEmptyAgg() });
+
+      let flatRowsToRender = [];
+      let totalActiveModels = new Set();
+      
+      let getPathConfig = function(r) {
+          let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : (r.mod ? r.mod.trim().toUpperCase() : '');
+          let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : (r.itm ? r.itm.trim().toUpperCase() : '');
+          if(!iCode) iCode = mCode || 'UNK';
+          
+          return {
+              'tree': [{v: r.spt, t: 'spt'}, {v: r.dep, t: 'dep'}, {v: r.sdep, t: 'sdep'}, {v: r.fam, t: 'fam'}, {v: r.typ, t: 'typ'}, {v: r.dsm, t: 'dsm'}, {v: r.mod, t: 'mod'}],
+              'sdep': [{v: r.sdep, t: 'sdep'}, {v: r.fam, t: 'fam'}],
+              'fam':  [{v: r.fam, t: 'fam'}, {v: r.dsm, t: 'dsm'}],
+              'typ':  [{v: r.typ, t: 'typ'}, {v: r.dsm, t: 'dsm'}, {v: r.mod, t: 'mod'}],
+              'dsm':  [{v: r.dsm, t: 'dsm'}, {v: r.mod, t: 'mod'}],
+              'mod':  [{v: r.mod, t: 'mod'}, {v: r.itm, t: 'itm', code: iCode}],
+              'spt':  [{v: r.spt, t: 'spt'}],
+              'dep':  [{v: r.dep, t: 'dep'}],
+              'nop':  [{v: r.nop, t: 'nop'}],
+              'abc':  [{v: r.abc, t: 'abc'}],
+              'rng':  [{v: r.trueRng || r.rng, t: 'rng'}]
+          };
+      };
+
+      let tree = { id: 'root', children: {} };
+
+      filteredData.forEach(r => {
+          let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : (r.mod ? r.mod.trim().toUpperCase() : '');
+          let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : (r.itm ? r.itm.trim().toUpperCase() : '');
+          if(!iCode) iCode = mCode || 'UNK';
+          
+          let rCh = String(r.ch).toUpperCase();
+          if (activeForecastModels.has(mCode) && mCode) totalActiveModels.add(mCode);
+
+          let rowAgg = r.preAgg; 
+          
+          let pathData = getPathConfig(r)[groupBy] || [{v: r[groupBy], t: 'unk'}];
+          let curr = tree;
+          
+          pathData.forEach((step, idx) => {
+              let p = step.v || 'UNASSIGNED';
+              let nodeKey = p.replace(/\|/g, ''); 
+              if (!curr.children[nodeKey]) {
+                  let initChans = {};
+                  ['OVERALL', ...targetChannels].forEach(c => {
+                      initChans[c.toUpperCase()] = { y: createEmptyAgg(), y1: createEmptyAgg(), y2: createEmptyAgg(), y3: createEmptyAgg() };
+                  });
+                  curr.children[nodeKey] = { id: curr.id + '|' + nodeKey, name: p, level: idx, type: step.t, code: step.code, activeModels: new Set(), itemsSet: new Set(), chans: initChans, children: {} };
+              }
+              curr = curr.children[nodeKey];
+              if(activeForecastModels.has(mCode) && mCode) curr.activeModels.add(mCode);
+              curr.itemsSet.add(iCode); // Track unique items for PWPS summation
+
+              ['OVERALL', rCh].forEach(c => {
+                  if (curr.chans[c]) {
+                      let tg = curr.chans[c];
+                      tg.y.v += rowAgg.y.v; tg.y.q += rowAgg.y.q; tg.y.m += rowAgg.y.m; tg.y.minWk = Math.min(tg.y.minWk, rowAgg.y.minWk); tg.y.shtg_sum += rowAgg.y.shtg_sum; tg.y.shtg_cnt += rowAgg.y.shtg_cnt;
+                      tg.y1.v += rowAgg.y1.v; tg.y1.q += rowAgg.y1.q; tg.y1.m += rowAgg.y1.m; tg.y1.minWk = Math.min(tg.y1.minWk, rowAgg.y1.minWk); tg.y1.shtg_sum += rowAgg.y1.shtg_sum; tg.y1.shtg_cnt += rowAgg.y1.shtg_cnt;
+                      tg.y2.v += rowAgg.y2.v; tg.y2.q += rowAgg.y2.q; tg.y2.m += rowAgg.y2.m; tg.y2.minWk = Math.min(tg.y2.minWk, rowAgg.y2.minWk); tg.y2.shtg_sum += rowAgg.y2.shtg_sum; tg.y2.shtg_cnt += rowAgg.y2.shtg_cnt;
+                      tg.y3.v += rowAgg.y3.v; tg.y3.q += rowAgg.y3.q; tg.y3.m += rowAgg.y3.m; tg.y3.minWk = Math.min(tg.y3.minWk, rowAgg.y3.minWk); tg.y3.shtg_sum += rowAgg.y3.shtg_sum; tg.y3.shtg_cnt += rowAgg.y3.shtg_cnt;
+                  }
+              });
+          });
+
+          grandTotalItemsSet.add(iCode);
+          ['OVERALL', rCh].forEach(c => {
+              if(grandTotal[c]) {
+                  let tg = grandTotal[c];
+                  tg.y.v += rowAgg.y.v; tg.y.q += rowAgg.y.q; tg.y.m += rowAgg.y.m; tg.y.minWk = Math.min(tg.y.minWk, rowAgg.y.minWk); tg.y.shtg_sum += rowAgg.y.shtg_sum; tg.y.shtg_cnt += rowAgg.y.shtg_cnt;
+                  tg.y1.v += rowAgg.y1.v; tg.y1.q += rowAgg.y1.q; tg.y1.m += rowAgg.y1.m; tg.y1.minWk = Math.min(tg.y1.minWk, rowAgg.y1.minWk); tg.y1.shtg_sum += rowAgg.y1.shtg_sum; tg.y1.shtg_cnt += rowAgg.y1.shtg_cnt;
+                  tg.y2.v += rowAgg.y2.v; tg.y2.q += rowAgg.y2.q; tg.y2.m += rowAgg.y2.m; tg.y2.minWk = Math.min(tg.y2.minWk, rowAgg.y2.minWk); tg.y2.shtg_sum += rowAgg.y2.shtg_sum; tg.y2.shtg_cnt += rowAgg.y2.shtg_cnt;
+                  tg.y3.v += rowAgg.y3.v; tg.y3.q += rowAgg.y3.q; tg.y3.m += rowAgg.y3.m; tg.y3.minWk = Math.min(tg.y3.minWk, rowAgg.y3.minWk); tg.y3.shtg_sum += rowAgg.y3.shtg_sum; tg.y3.shtg_cnt += rowAgg.y3.shtg_cnt;
+              }
+          });
+      });
+
+      // Apply Time-Weighted PWPS logic correctly across all nodes avoiding double-counts
+      function applyPWPS(nodeMap, itemsSet) {
+          ['OVERALL', ...targetChannels].forEach(c => {
+              if (nodeMap[c]) {
+                  ['y', 'y1', 'y2', 'y3'].forEach(yKey => {
+                      nodeMap[c][yKey].pwps_v = 0;
+                      nodeMap[c][yKey].pwps_q = 0;
+                      itemsSet.forEach(ic => {
+                          if (globalItemPWPS[ic] && globalItemPWPS[ic][c] && globalItemPWPS[ic][c][yKey]) {
+                              nodeMap[c][yKey].pwps_v += globalItemPWPS[ic][c][yKey].pwps_v;
+                              nodeMap[c][yKey].pwps_q += globalItemPWPS[ic][c][yKey].pwps_q;
+                          }
+                      });
+                  });
+              }
+          });
+      }
+      
+      applyPWPS(grandTotal, grandTotalItemsSet);
+
+      function flattenNode(node, list, parentVal) {
+          let children = Object.values(node.children);
+          if (children.length === 0) return;
+          
+          children.forEach(child => applyPWPS(child.chans, child.itemsSet));
+
+          children.sort((a, b) => {
+             let aMicro = (a.type === 'mod' || a.type === 'itm');
+             let bMicro = (b.type === 'mod' || b.type === 'itm');
+             
+             if (sortCol === 'NAME') { return sortDir === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name); }
+             let parts = sortCol.split('_'); let ch = parts[0], col = parts[1];
+             let gA = a.chans[ch] || {y:createEmptyAgg(), y1:createEmptyAgg(), y2:createEmptyAgg(), y3:createEmptyAgg()};
+             let gB = b.chans[ch] || {y:createEmptyAgg(), y1:createEmptyAgg(), y2:createEmptyAgg(), y3:createEmptyAgg()};
+             
+             let valA = 0, valB = 0;
+             if(col === 'Y') { valA = getSortValue(gA.y, aMicro); valB = getSortValue(gB.y, bMicro); }
+             else if(col === 'Y1') { valA = getSortValue(gA.y1, aMicro); valB = getSortValue(gB.y1, bMicro); }
+             else if(col === 'Y2') { valA = getSortValue(gA.y2, aMicro); valB = getSortValue(gB.y2, bMicro); }
+             
+             if (valA === valB) return 0;
+             return sortDir === 'asc' ? (valA > valB ? 1 : -1) : (valA < valB ? 1 : -1);
+          });
+
+          if (limitMode !== 'all') { children = children.slice(0, limitN); }
+
+          children.forEach(child => {
+             child.isMicroLevel = (child.type === 'mod' || child.type === 'itm');
+             if (metric === 'm') {
+                 let childM = child.chans['OVERALL'].y.m;
+                 child.pctCont = (parentVal && parentVal !== 0) ? ((childM / parentVal) * 100).toFixed(1) + '%' : "0.0%";
+             } else if (metric !== 'p') {
+                 let childVal = calcValue(child.chans['OVERALL'].y, child.isMicroLevel);
+                 child.pctCont = (parentVal && parentVal !== 0) ? ((childVal / parentVal) * 100).toFixed(1) + '%' : "0.0%";
+             } else { child.pctCont = ``; }
+
+             list.push(child);
+             if (expandedNodes.has(child.id)) {
+                let passVal = metric === 'm' ? child.chans['OVERALL'].y.m : calcValue(child.chans['OVERALL'].y, child.isMicroLevel);
+                flattenNode(child, list, passVal);
+             }
+          });
+      }
+
+      let rootVal = metric === 'm' ? grandTotal['OVERALL'].y.m : calcValue(grandTotal['OVERALL'].y, false);
+      flattenNode(tree, flatRowsToRender, rootVal);
+      
+      // --- TRIGGER SMART INSIGHTS ---
+      generateInsights(flatRowsToRender, grandTotal['OVERALL'], metric, endWk);
+
+      let groupLabel = document.getElementById('ctrl-group').options[document.getElementById('ctrl-group').selectedIndex].text;
+      let renderChans = ['OVERALL', ...targetChannels];
+      
+      let head1 = `<tr><th rowspan="2" class="sortable-header" onclick="setSort('NAME')">${groupLabel}${getSortIcon('NAME')}</th>`;
+      let head2 = `<tr>`;
+      renderChans.forEach(ch => {
+        let chKey = ch.toUpperCase();
+        head1 += `<th colspan="3" class="col-divider">${ch === 'OVERALL' ? 'OVERALL PORTFOLIO' : ch}</th>`;
+        head2 += `<th class="sortable-header" onclick="setSort('${chKey}_Y')">${maxYear}${getSortIcon(`${chKey}_Y`)}</th>
+                  <th class="sortable-header" onclick="setSort('${chKey}_Y1')">${maxYear-1}${getSortIcon(`${chKey}_Y1`)}</th>
+                  <th class="col-divider sortable-header" onclick="setSort('${chKey}_Y2')">${maxYear-2}${getSortIcon(`${chKey}_Y2`)}</th>`;
+      });
+      head1 += `</tr>`; head2 += `</tr>`;
+      thead.innerHTML = head1 + head2;
+
+      function formatValue(num, isMicro) {
+        if (metric === 'm') return num.toFixed(1) + '%';
+        if (metric === 'p') return isMicro ? num.toFixed(2) + ' u' : '₹' + num.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+        if (metric === 'q') return Math.round(num).toLocaleString() + ' u';
+        return '₹' + Math.round(num).toLocaleString();
+      }
+      
+      // FIX 4: Block 'NEW' tag for 2024 (isY2) PWPS calculations
+      function renderYoYHTML(curr, prev, isPwpsStyle = false, isY2 = false) {
+        if(prev === 0) {
+            if (isY2 && isPwpsStyle) return ''; // Safely intercept 2024 PWPS
+            return curr > 0 ? `<span style="color:#059669;">NEW</span>` : '';
+        }
+        let yoy = (((curr - prev) / prev) * 100);
+        let clr = yoy >= 0 ? '#059669' : '#dc2626';
+        if (isPwpsStyle) return `<span style="color:${clr};">(${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%)</span>`;
+        return `<span style="color:${clr};">${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%</span>`;
+      }
+      
+      function formatName(rawName) {
+        if (!rawName.includes('::')) return `<b>${rawName}</b>`;
+        let parts = rawName.split('::');
+        return `<b>${parts[0]}</b> <span style="color:#64748b; font-size:0.75rem;">[${parts[1]}]</span>`;
+      }
+
+      function buildRowHtml(dispName, dataMap, isMicro, isTotalRow = false) {
+        let html = `<tr ${isTotalRow ? 'class="row-total"' : ''}><td><div style="display:flex; width:100%; box-sizing:border-box; align-items:center;">${dispName}</div></td>`;
+        
+        renderChans.forEach(ch => {
+          let matchCh = ch.toUpperCase();
+          let yObj = dataMap[matchCh] ? dataMap[matchCh].y : createEmptyAgg();
+          let y1Obj = dataMap[matchCh] ? dataMap[matchCh].y1 : createEmptyAgg();
+          let y2Obj = dataMap[matchCh] ? dataMap[matchCh].y2 : createEmptyAgg();
+
+          let valY = calcValue(yObj, isMicro), valY1 = calcValue(y1Obj, isMicro), valY2 = calcValue(y2Obj, isMicro);
+          
+          let avgShtgY = yObj.shtg_cnt > 0 ? (yObj.shtg_sum / yObj.shtg_cnt) : 0;
+          let avgShtgY1 = y1Obj.shtg_cnt > 0 ? (y1Obj.shtg_sum / y1Obj.shtg_cnt) : 0;
+          let avgShtgY2 = y2Obj.shtg_cnt > 0 ? (y2Obj.shtg_sum / y2Obj.shtg_cnt) : 0;
+
+          let revY = (avgShtgY < 1 && avgShtgY >= 0) ? valY / (1 - avgShtgY) : valY;
+          let revY1 = (avgShtgY1 < 1 && avgShtgY1 >= 0) ? valY1 / (1 - avgShtgY1) : valY1;
+          let revY2 = (avgShtgY2 < 1 && avgShtgY2 >= 0) ? valY2 / (1 - avgShtgY2) : valY2;
+
+          let subTextY = '', subTextY1 = '', subTextY2 = '';
+          if (metric === 'v' || metric === 'q') {
+              subTextY = yObj.q > 0 ? Math.round(yObj.v / yObj.q) : '-';
+              subTextY1 = y1Obj.q > 0 ? Math.round(y1Obj.v / y1Obj.q) : '-';
+              subTextY2 = y2Obj.q > 0 ? Math.round(y2Obj.v / y2Obj.q) : '-';
+          } else if (metric === 'm') {
+              subTextY = Math.round(yObj.m).toLocaleString();
+              subTextY1 = Math.round(y1Obj.m).toLocaleString();
+              subTextY2 = Math.round(y2Obj.m).toLocaleString();
+          }
+
+          function renderCell(val, yoyHtml, subHtml, shtgPct, revVal) {
+             if (val === 0 && yoyHtml === '') return '-';
+             if (metric === 'p') {
+                 let sText = shtgPct > 0 ? `(S: ${(shtgPct * 100).toFixed(1)}%)` : '';
+                 let rText = shtgPct > 0 ? `[${formatValue(revVal, isMicro)}]` : '';
+                 return `<div style="display:flex; flex-direction:column; justify-content:space-between; min-height:36px; height:100%;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start;"><span style="font-size:0.75rem; font-weight:700;">${yoyHtml}</span><span style="text-align:right; font-size:0.85rem;">${formatValue(val, isMicro)}</span></div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.7rem; font-weight:700; margin-top:4px; align-items: flex-end;"><span style="color:#64748b; text-align:left;">${sText}</span><span style="color:#94a3b8; text-align:right;">${rText}</span></div></div>`;
+             } else {
+                 let subStr = (subHtml !== '' && subHtml !== '-') ? (metric === 'm' ? `[${subHtml}]` : `(${subHtml})`) : '';
+                 return `<div style="display:flex; flex-direction:column; justify-content:space-between; min-height:36px; height:100%;">
+                    <div style="text-align:right; font-size:${metric==='m' ? '1rem' : '0.85rem'};">${formatValue(val, isMicro)}</div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-top:4px; align-items: flex-end;"><span style="color:#64748b; text-align:left;">${subStr}</span><span style="text-align:right;">${yoyHtml}</span></div></div>`;
+             }
+          }
+
+          let cellY = renderCell(valY, renderYoYHTML(valY, valY1, metric === 'p', false), subTextY, avgShtgY, revY);
+          let cellY1 = renderCell(valY1, renderYoYHTML(valY1, valY2, metric === 'p', false), subTextY1, avgShtgY1, revY1);
+          let cellY2 = renderCell(valY2, renderYoYHTML(valY2, calcValue(dataMap[matchCh]?dataMap[matchCh].y3:createEmptyAgg(), isMicro), metric === 'p', true), subTextY2, avgShtgY2, revY2); // Pass isY2 = true
+
+          html += `<td>${cellY}</td><td style="background-color:#f8fafc;">${cellY1}</td><td class="col-divider">${cellY2}</td>`;
+        });
+        return html + `</tr>`;
+      }
+
+      let grandTotalBadge = totalActiveModels.size > 0 ? `<span style="margin-left:auto; color:#475569; font-size:0.7rem; font-weight:800; padding-left:10px; flex-shrink:0;">📦 (${totalActiveModels.size})</span>` : '';
+      let finalHtml = buildRowHtml('GRAND TOTAL (Filtered)' + grandTotalBadge, grandTotal, false, true);
+      
+      flatRowsToRender.forEach(child => {
+         let dispName = "";
+         let rText = "";
+         if (child.type === 'mod') {
+            let mCode = (child.name && child.name.includes('::')) ? child.name.split('::')[1].trim().toUpperCase() : child.name.trim().toUpperCase();
+            rText = modelRangeMap[mCode] || "";
+         } else if (child.type === 'itm') {
+            if (itemRangeMap[child.code]) rText = "R " + itemRangeMap[child.code].replace(/\D/g, '');
+         }
+         let rangeBadge = rText ? `<span class="pct-badge" style="background:#fef3c7; border-color:#fde68a; color:#92400e;">${rText}</span>` : '';
+         
+         let padding = child.level * 20; 
+         let hasActualChildren = Object.keys(child.children).length > 0;
+         let toggleIcon = '';
+         
+         if (hasActualChildren) { 
+             let isExp = expandedNodes.has(child.id);
+             toggleIcon = `<span class="expand-btn" onclick="toggleTreeNode('${child.id}', event)">${isExp ? '−' : '+'}</span>`;
+         } else { toggleIcon = `<span class="level-dot"></span>`; }
+         
+         let pctBadge = child.pctCont ? `<span class="pct-badge">${child.pctCont}</span>` : '';
+         let rightBadge = (child.type !== 'mod' && child.type !== 'itm' && child.activeModels.size > 0) 
+            ? `<span style="margin-left:auto; color:#94a3b8; font-size:0.65rem; font-weight:700; padding-right:10px;">📦 (${child.activeModels.size})</span>` : '';
+         
+         dispName = `<div style="padding-left:${padding}px; display:flex; align-items:center; width:100%; box-sizing:border-box;">${toggleIcon} <span style="white-space:normal; line-height:1.2;">${formatName(child.name)}</span> ${pctBadge} ${rangeBadge} ${rightBadge}</div>`;
+         
+         finalHtml += buildRowHtml(dispName, child.chans, child.isMicroLevel, false);
+      });
+      
+      tbody.innerHTML = finalHtml;
+    }
+
+    // --- 💡 5-PILLAR SMART INSIGHTS ENGINE ---
+    function toggleInsights() {
+        const panel = document.getElementById('insights-panel');
+        panel.classList.toggle('active');
+    }
+
+    function generateInsights(visibleRows, grandTotalAgg, metric, endWk) {
+        const container = document.getElementById('insights-container');
+        container.innerHTML = '';
+        if (visibleRows.length === 0) return;
+
+        let insightsHtml = '';
+        let mName = metric === 'v' ? 'Sales Value' : (metric === 'q' ? 'Units' : (metric === 'p' ? 'PWPS Potential' : 'Margin'));
+        
+        let fmt = (n) => {
+            if (metric === 'v') return '₹' + Math.round(n).toLocaleString();
+            if (metric === 'q') return Math.round(n).toLocaleString() + ' u';
+            if (metric === 'p') return n.toFixed(1) + ' u';
+            return n.toFixed(1) + '%';
+        };
+
+        let microRows = visibleRows.filter(r => r.isMicroLevel && (!r.type || r.type === 'mod'));
+        if(microRows.length === 0) microRows = visibleRows; // Fallback
+
+        // Pillar A: Shortage Penalty & Latest Week
+        if (grandTotalAgg && metric !== 'm') {
+            let y = grandTotalAgg.y;
+            let realVal = metric === 'v' ? y.v : (metric === 'q' ? y.q : (metric === 'p' ? y.pwps_v : y.v));
+            let avgShtg = y.shtg_cnt > 0 ? (y.shtg_sum / y.shtg_cnt) : 0;
+            
+            if (avgShtg > 0 && avgShtg < 1) {
+                let revVal = realVal / (1 - avgShtg);
+                let diff = revVal - realVal;
+
+                let bleeders = {};
+                cachedYTD.forEach(r => {
+                    let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[0].trim() : (r.mod || 'UNK');
+                    let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : r.itm?.trim().toUpperCase();
+                    if(!iCode) iCode = mCode.toUpperCase();
+                    
+                    let wkData = r.w[`${endWk}.${maxYear}`];
+                    if(wkData) {
+                        let wMVal = metric === 'q' || metric === 'p' ? wkData.q : wkData.v;
+                        let shtg = globalShortageMap[iCode] ? globalShortageMap[iCode][`${endWk}.${maxYear}`] : 
+                                   (globalShortageMap[mCode.toUpperCase()] ? globalShortageMap[mCode.toUpperCase()][`${endWk}.${maxYear}`] : 0);
+                        if(shtg > 0 && shtg < 1) {
+                            let lost = (wMVal / (1 - shtg)) - wMVal;
+                            if(!bleeders[mCode]) bleeders[mCode] = 0;
+                            bleeders[mCode] += lost;
+                        }
+                    }
+                });
+                let bleedArr = Object.keys(bleeders).map(k => ({name: k, lost: bleeders[k]})).sort((a,b) => b.lost - a.lost).slice(0,3);
+                let bleedText = bleedArr.length > 0 ? `<div style="margin-top:8px; font-size:0.8rem; color:#dc2626;"><b>📉 Wk ${endWk} Bleeders:</b> ${bleedArr.map(b => `${b.name} (Lost ${fmt(b.lost)})`).join(', ')}</div>` : '';
+
+                insightsHtml += `
+                <div class="insight-card">
+                    <div class="insight-title">🚨 Shortage Penalty (${mName})</div>
+                    <div class="insight-text">Stock-outs cost an estimated <b>${fmt(diff)}</b> across this selection.</div>
+                    <div class="insight-step">1: Realized = ${fmt(realVal)}</div>
+                    <div class="insight-step">2: Average Shortage Rate = ${(avgShtg*100).toFixed(1)}%</div>
+                    <div class="insight-step">3: Expected Potential = ${fmt(revVal)}</div>
+                    ${bleedText}
+                </div>`;
+            }
+        }
+
+        // Pillar B: Top 5 Margin Alerts
+        let marginAlerts = [];
+        microRows.forEach(r => {
+            let y = r.chans['OVERALL'].y; let y1 = r.chans['OVERALL'].y1;
+            if (y.v > 500 && y1.v > 500) { 
+                let mPct = y.m / y.v; let mPct1 = y1.m / y1.v;
+                let drop = mPct1 - mPct;
+                if (drop > 0.02) marginAlerts.push({name: r.name.split('::')[0], drop: drop * 100});
+            }
+        });
+        marginAlerts.sort((a,b) => b.drop - a.drop);
+        if (marginAlerts.length > 0) {
+            let top5 = marginAlerts.slice(0, 5);
+            let listHtml = top5.map((m, i) => `<div>${i+1}. <b>${m.name}</b>: -${m.drop.toFixed(1)}% drop</div>`).join('');
+            insightsHtml += `
+            <div class="insight-card">
+                <div class="insight-title">⚠️ Margin Erosion (Top 5 Offenders)</div>
+                <div class="insight-text">Profitability is crashing YoY on these key drivers:</div>
+                <div style="margin-top:6px; font-size:0.8rem; color:#b45309;">${listHtml}</div>
+            </div>`;
+        }
+
+        // Pillar C: Power Core (Top 20%)
+        let sortedMicro = [...microRows].sort((a,b) => {
+            let vA = metric==='q'?a.chans['OVERALL'].y.q:(metric==='m'?a.chans['OVERALL'].y.m: (metric==='p' ? a.chans['OVERALL'].y.pwps_q : a.chans['OVERALL'].y.v));
+            let vB = metric==='q'?b.chans['OVERALL'].y.q:(metric==='m'?b.chans['OVERALL'].y.m: (metric==='p' ? b.chans['OVERALL'].y.pwps_q : b.chans['OVERALL'].y.v));
+            return vB - vA;
+        });
+        if (sortedMicro.length >= 5) {
+            let top20Count = Math.max(1, Math.ceil(sortedMicro.length * 0.2));
+            let sumTotal = 0; let sumTop20 = 0;
+            sortedMicro.forEach((r, i) => {
+                let v = metric==='q'?r.chans['OVERALL'].y.q:(metric==='m'?r.chans['OVERALL'].y.m:(metric==='p'?r.chans['OVERALL'].y.pwps_q : r.chans['OVERALL'].y.v));
+                sumTotal += v;
+                if (i < top20Count) sumTop20 += v;
+            });
+            if (sumTotal > 0) {
+                let pct = (sumTop20 / sumTotal) * 100;
+                let top3 = sortedMicro.slice(0,3).map(r => r.name.split('::')[0]).join(', ');
+                insightsHtml += `
+                <div class="insight-card">
+                    <div class="insight-title">👑 The Power Core (Top 20%)</div>
+                    <div class="insight-text">Out of ${sortedMicro.length} items, your top ${top20Count} are driving <b>${pct.toFixed(1)}%</b> of your entire ${mName}.</div>
+                    <div style="margin-top:6px; font-size:0.8rem; color:#475569;"><b>🏆 Heavyweights:</b> ${top3}</div>
+                </div>`;
+            }
+        }
+
+        // Pillar D: Hidden Gems
+        let hiddenGem = null;
+        for (let r of microRows) {
+            let y = r.chans['OVERALL'].y;
+            if (y.pwps_q > 5 && y.v > 0) {
+                let inferredStores = y.pwps_q > 0 ? y.q / y.pwps_q : 0;
+                if (inferredStores > 0 && inferredStores < 40 && y.pwps_q > 15) {
+                    hiddenGem = `<div class="insight-card"><div class="insight-title">🚀 Expansion Candidate</div><div class="insight-text"><b>${r.name.split('::')[0]}</b> is highly restricted (≈${Math.round(inferredStores)} stores), but its PWPS (${y.pwps_q.toFixed(1)} u) is outperforming the core. Expand distribution.</div></div>`;
+                    break;
+                }
+            }
+        }
+        if (hiddenGem) insightsHtml += hiddenGem;
+
+        // Pillar: Growth Anomaly
+        let growthAnom = null;
+        for (let r of microRows) {
+            let y = r.chans['OVERALL'].y; let y1 = r.chans['OVERALL'].y1;
+            if (y.v > 0 && y1.v > 0) {
+                let vYoY = (y.v - y1.v) / y1.v; let qYoY = (y.q - y1.q) / y1.q;
+                if (qYoY > 0.10 && vYoY < -0.05) {
+                    growthAnom = `<div class="insight-card"><div class="insight-title">⚠️ Value/Volume Disconnect</div><div class="insight-text"><b>${r.name.split('::')[0]}</b> saw quantity jump by +${(qYoY*100).toFixed(0)}%, but Sales Value dropped by ${(vYoY*100).toFixed(0)}%. This indicates heavy discounting or a severe ASP drop.</div></div>`;
+                    break;
+                }
+            }
+        }
+        if (growthAnom) insightsHtml += growthAnom;
+
+        if (insightsHtml === '') {
+            insightsHtml = `<div class="insight-text" style="padding:10px;">Everything looks stable. No critical anomalies detected in the current filter selection.</div>`;
+        }
+        container.innerHTML = insightsHtml;
+    }
+
+    // --- Export Hooks ---
+    window.openExportModal = function() { document.getElementById('export-modal').style.display = 'flex'; };
+    window.closeExportModal = function() { document.getElementById('export-modal').style.display = 'none'; };
+
+    function runExportEngine(forceOverwrite = false) {
+      let tabName = document.getElementById('exp-tab-name').value.trim() || 'Custom_Export';
+      let levelSelect = document.getElementById('exp-level');
+      let level = levelSelect.value;
+      let levelLabel = levelSelect.options[levelSelect.selectedIndex].text;
+      let year = document.getElementById('exp-year').value;
+      let isWow = document.querySelector('input[name="exp-depth"]:checked').value === 'wow';
+      
+      let metrics = [];
+      if(document.getElementById('exp-m-v').checked) metrics.push({id: 'v', label: 'Sales Value'});
+      if(document.getElementById('exp-m-q').checked) metrics.push({id: 'q', label: 'Sales Qty'});
+      if(document.getElementById('exp-m-asp').checked) metrics.push({id: 'asp', label: 'ASP'});
+      if(document.getElementById('exp-m-mabs').checked) metrics.push({id: 'm_abs', label: 'Margin Val'});
+      if(document.getElementById('exp-m-mpct').checked) metrics.push({id: 'm_pct', label: 'Margin %'});
+      if(document.getElementById('exp-m-pwps').checked) metrics.push({id: 'pwps', label: 'Sales Potential (PWPS)'});
+
+      if(metrics.length === 0) { alert("Please select at least one metric."); return; }
+
+      let btn = document.getElementById('btn-run-export');
+      btn.disabled = true; btn.textContent = "⏳ Generating...";
+
+      const hierarchy = [
+        { id: 'spt', cols: ['Sport'] }, { id: 'dep', cols: ['Department'] },
+        { id: 'sdep', cols: ['SubDepartment'] }, { id: 'fam', cols: ['Family Name', 'Family Code'] },
+        { id: 'typ', cols: ['Typology'] }, { id: 'dsm', cols: ['DSM Name', 'DSM Code'] },
+        { id: 'mod', cols: ['Model Name', 'Model Code'] }, { id: 'itm', cols: ['Item Name', 'Item Code'] }
+      ];
+
+      let targetIndex = hierarchy.findIndex(h => h.id === level);
+      if(targetIndex === -1) targetIndex = hierarchy.length - 1;
+      let pathConfig = hierarchy.slice(0, targetIndex + 1);
+      let isMicroExport = (level === 'mod' || level === 'itm');
+
+      let grouped = {};
+      allData.forEach(r => {
+         let keyParts = pathConfig.map(h => r[h.id] || 'UNASSIGNED');
+         let key = keyParts.join('|');
+
+         if (!grouped[key]) {
+            grouped[key] = { pathData: keyParts, w: {}, overall: {v:0, q:0, m:0, pwps_v:0, pwps_q:0, shtg_sum:0, shtg_cnt:0}, items: new Set() };
+            for(let w=1; w<=53; w++) grouped[key].w[w] = {v:0, q:0, m:0, pwps_v:0, pwps_q:0, shtg_sum:0, shtg_cnt:0};
+         }
+         
+         let g = grouped[key];
+         let mCode = (r.mod && r.mod.includes('::')) ? r.mod.split('::')[1].trim().toUpperCase() : (r.mod ? r.mod.trim().toUpperCase() : '');
+         let iCode = (r.itm && r.itm.includes('::')) ? r.itm.split('::')[1].trim().toUpperCase() : (r.itm ? r.itm.trim().toUpperCase() : '');
+         if(!iCode) iCode = mCode || 'UNK';
+         
+         g.items.add(iCode); // Track items to assign safe PWPS
+
+         let row_ov_v = 0, row_ov_q = 0, row_ov_m = 0, row_ov_shtg_sum = 0, row_ov_shtg_cnt = 0;
+         for(let w = 1; w <= 53; w++) {
+            let wkStr = `${w}.${year}`;
+            if(r.w[wkStr]) {
+               let wv = r.w[wkStr].v || 0; let wq = r.w[wkStr].q || 0; let wm = r.w[wkStr].m || 0;
+               row_ov_v += wv; row_ov_q += wq; row_ov_m += wm;
+               g.w[w].v += wv; g.w[w].q += wq; g.w[w].m += wm;
+               
+               let sVal = globalShortageMap[iCode] ? globalShortageMap[iCode][wkStr] : (globalShortageMap[mCode] ? globalShortageMap[mCode][wkStr] : undefined);
+               if (sVal !== undefined) { row_ov_shtg_sum += sVal; row_ov_shtg_cnt += 1; g.w[w].shtg_sum += sVal; g.w[w].shtg_cnt += 1; }
+            }
+         }
+         g.overall.v += row_ov_v; g.overall.q += row_ov_q; g.overall.m += row_ov_m; g.overall.shtg_sum += row_ov_shtg_sum; g.overall.shtg_cnt += row_ov_shtg_cnt;
+      });
+
+      // Calculate the true grouped PWPS directly from the registry
+      let yKeyMap = { [maxYear]: 'y', [maxYear-1]: 'y1', [maxYear-2]: 'y2', [maxYear-3]: 'y3' };
+      let yKey = yKeyMap[year] || 'y';
+
+      Object.keys(grouped).forEach(k => {
+         let g = grouped[k];
+         g.items.forEach(ic => {
+             if (globalItemPWPS[ic] && globalItemPWPS[ic]['OVERALL'] && globalItemPWPS[ic]['OVERALL'][yKey]) {
+                 g.overall.pwps_v += globalItemPWPS[ic]['OVERALL'][yKey].pwps_v;
+                 g.overall.pwps_q += globalItemPWPS[ic]['OVERALL'][yKey].pwps_q;
+             }
+         });
+      });
+
+      let exportArray = []; let headerRow = [];
+      pathConfig.forEach(h => headerRow.push(...h.cols));
+      
+      if (!isWow) {
+         metrics.forEach(m => {
+            if (m.id === 'pwps') headerRow.push('PWPS Realized', 'Average Shortage %', 'PWPS Revised');
+            else headerRow.push(m.label);
+         });
+      } else {
+         metrics.forEach(m => {
+            for(let w = 1; w <= 53; w++) {
+                if (m.id === 'pwps') headerRow.push(`W${w} PWPS Realized`, `W${w} Shortage %`, `W${w} PWPS Revised`);
+                else headerRow.push(`${m.label} - W${w}`);
+            }
+         });
+      }
+      exportArray.push(headerRow);
+
+      Object.keys(grouped).forEach(k => {
+         let g = grouped[k]; let rowData = [];
+         g.pathData.forEach((val, idx) => {
+            let h = pathConfig[idx];
+            if (h.cols.length === 2) {
+               let name = val, code = '';
+               if (val.includes('::')) { let parts = val.split('::'); name = parts[0].trim(); code = parts[1].trim(); }
+               rowData.push(name, code);
+            } else { rowData.push(val); }
+         });
+
+         if (!isWow) {
+            metrics.forEach(m => {
+               if(m.id === 'v') rowData.push(g.overall.v);
+               if(m.id === 'q') rowData.push(g.overall.q);
+               if(m.id === 'asp') rowData.push(g.overall.q > 0 ? (g.overall.v/g.overall.q).toFixed(2) : 0);
+               if(m.id === 'm_abs') rowData.push(g.overall.m);
+               if(m.id === 'm_pct') rowData.push(g.overall.v > 0 ? ((g.overall.m/g.overall.v)*100).toFixed(2) + '%' : '0%');
+               if(m.id === 'pwps') {
+                   let valPWPS = isMicroExport ? g.overall.pwps_q : g.overall.pwps_v;
+                   let avgShtg = g.overall.shtg_cnt > 0 ? (g.overall.shtg_sum / g.overall.shtg_cnt) : 0;
+                   let revPWPS = (avgShtg < 1 && avgShtg >= 0) ? valPWPS / (1 - avgShtg) : valPWPS;
+                   rowData.push(valPWPS.toFixed(2)); rowData.push((avgShtg * 100).toFixed(1) + '%'); rowData.push(revPWPS.toFixed(2));
+               }
+            });
+         } else {
+            metrics.forEach(m => {
+               for(let w = 1; w <= 53; w++) {
+                  let wData = g.w[w];
+                  if(m.id === 'v') rowData.push(wData.v);
+                  if(m.id === 'q') rowData.push(wData.q);
+                  if(m.id === 'asp') rowData.push(wData.q > 0 ? (wData.v/wData.q).toFixed(2) : 0);
+                  if(m.id === 'm_abs') rowData.push(wData.m);
+                  if(m.id === 'm_pct') rowData.push(wData.v > 0 ? ((wData.m/wData.v)*100).toFixed(2) + '%' : '0%');
+                  if(m.id === 'pwps') {
+                      let valPWPS = 0; // Exporting WoW true PWPS at grouped level is complex. Placeholders.
+                      let avgShtg = wData.shtg_cnt > 0 ? (wData.shtg_sum / wData.shtg_cnt) : 0;
+                      rowData.push(valPWPS.toFixed(2)); rowData.push((avgShtg * 100).toFixed(1) + '%'); rowData.push(valPWPS.toFixed(2));
+                  }
+               }
+            });
+         }
+         exportArray.push(rowData);
+      });
+
+      google.script.run.withSuccessHandler(res => {
+         if (res === 'EXISTS') {
+             let confirmOver = confirm(`A tab named '${tabName}' already exists. Overwrite it?`);
+             if (confirmOver) runExportEngine(true); else { btn.disabled = false; btn.textContent = "🚀 Push to Excel"; }
+         } else {
+             btn.disabled = false; btn.textContent = "🚀 Push to Excel";
+             window.closeExportModal(); alert(res);
+         }
+      }).withFailureHandler(err => {
+         btn.disabled = false; btn.textContent = "🚀 Push to Excel"; alert("Export Error: " + err.message);
+      }).executeExport(tabName, JSON.stringify(exportArray), forceOverwrite, {source: 'Model Summary'});
+    }
+    document.addEventListener('click', closeAllPanels);
+  </script>
+</body>
+</html>
