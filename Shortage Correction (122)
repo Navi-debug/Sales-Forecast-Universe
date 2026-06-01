@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg-color: #f3f4f6; --header-bg: #3043A6; --header-text: #f8fafc; --border-color: #e5e7eb; --row-alt: #fbfbfc; --accent: #38bdf8; }
+    body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); margin: 0; padding: 20px; color: #333; }
+    
+    .app-nav { background: #1e293b; padding: 0 20px; display: flex; align-items: center; margin-bottom: 15px; border-radius: 8px; position:relative;}
+    .nav-brand { color: white; font-weight: 700; font-size: 1.2rem; margin-right: 30px; }
+    .nav-links { display: flex; gap: 10px; }
+    .nav-btn { background: transparent; color: #cbd5e1; border: none; padding: 15px 20px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.95rem; }
+    .nav-btn:hover { color: white; background: #334155; }
+    .nav-btn.active { color: var(--accent); border-bottom: 3px solid var(--accent); }
+    
+    .info-bulb { position: absolute; right: 20px; font-size: 1.5rem; cursor: pointer; transition: 0.2s; }
+    .info-bulb:hover { transform: scale(1.1); filter: drop-shadow(0 0 8px #fef08a); }
+
+    .macro-bar { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 15px; background: #fff; padding: 15px; border-radius: 12px; border: 1px solid var(--border-color); flex-wrap: wrap; gap:15px;}
+    .global-search { width: 300px; padding: 10px 15px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.9rem; outline: none; }
+    .global-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #e0f2fe; }
+    .native-input { padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.85rem; outline: none; background: #fff; width: 55px; text-align: center; font-weight: 600;}
+    .native-select { padding: 6px; border-radius: 6px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.75rem; outline: none; background: #fff; cursor: pointer;}
+    
+    .filters-wrapper { background: #fff; padding: 15px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 20px; display: flex; gap: 15px; flex-wrap: wrap;}
+    .filter-group { display: flex; flex-direction: column; gap: 4px; flex: 1 1 11%; min-width: 130px; position: relative; }
+    .filter-group label { font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+    .custom-select-btn { padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.8rem; cursor: pointer; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: none;}
+    .custom-select-panel { display: none; position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); z-index: 100; margin-top: 4px; padding: 8px; max-height: 250px; overflow-y: auto; }
+    .custom-select-panel.active { display: block; }
+    .custom-search { width: 100%; padding: 6px; border: 1px solid #e2e8f0; border-radius: 4px; margin-bottom: 8px; font-size: 0.8rem; box-sizing: border-box; outline:none; }
+    .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; padding: 4px 0; cursor: pointer; color: #1e293b;}
+
+    .btn { padding: 8px 15px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; color: white; margin-left: 10px; transition: 0.2s; font-size: 0.85rem;}
+    .btn-sync { background-color: #059669; } .btn-sync:hover { background-color: #047857; }
+    .btn-trace { background-color: #475569; } .btn-trace:hover { background-color: #334155; } .btn-trace.active { background-color: #0f172a; border: 1px solid #cbd5e1;}
+    .btn-triage { background-color: #ea580c; border: 2px solid #c2410c;} .btn-triage.active { background-color: #fff; color: #ea580c; border: 2px solid #ea580c;}
+    .btn-validate { background-color: #2563eb; width: 100%; padding: 12px; margin: 0 0 15px 0;} .btn-validate:hover { background-color: #1d4ed8;}
+    
+    .table-wrapper { background-color: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; max-height: 60vh; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    .loading-msg { text-align: center; padding: 50px; font-weight: bold; color: #64748b; }
+    
+    .grid-table th, .grid-table td { padding: 6px 10px; border: 1px solid #e2e8f0; font-size: 0.85rem; vertical-align: middle; white-space: nowrap; }
+    .grid-table th { position: sticky; top: 0; background: var(--header-bg); color: var(--header-text); font-weight: 600; text-align: center; z-index: 10; }
+    .grid-table th:first-child { text-align: left; z-index: 20; left: 0; min-width: 250px; }
+    .grid-table th:nth-child(2) { z-index: 20; left: 250px; min-width: 200px; }
+    
+    .grid-table td:first-child { position: sticky; left: 0; background: #f8fafc; z-index: 5; border-right: 1px solid #e2e8f0; }
+    .grid-table td:nth-child(2) { position: sticky; left: 250px; background: #f8fafc; z-index: 5; border-right: 2px solid #cbd5e1; }
+    
+    .row-model td { background-color: #f8fafc; font-weight: 600; border-top: 2px solid #e2e8f0; }
+    .row-item { background-color: #ffffff; display: none; }
+    .row-item.visible { display: table-row; }
+    .row-item td:first-child { padding-left: 35px; color: #475569; font-weight: 400; }
+    
+    .expand-btn { display: inline-block; width: 20px; cursor: pointer; color: #2563eb; font-weight: 800; font-size: 1.1rem; user-select: none; text-align: center;}
+    .expand-btn:hover { color: #1d4ed8; }
+    
+    .clickable-name { color: #1e293b; text-decoration: none; transition: 0.1s; cursor: pointer;}
+    .clickable-name:hover { color: #38bdf8; text-decoration: underline;}
+
+    .data-cell { text-align: center; cursor: pointer; transition: background 0.1s; position:relative;}
+    .data-cell:hover { background-color: #f0f9ff !important; box-shadow: inset 0 0 0 1px #38bdf8; }
+    .cell-main { font-weight: 700; font-size: 0.95rem; display: block; }
+    .cell-sub { font-size: 0.7rem; color: #94a3b8; font-weight: 600; display: block; margin-top: 2px; }
+    
+    /* Cell States */
+    .cell-overridden { background-color: #eff6ff !important; color: #1d4ed8; }
+    .cell-empty { color: #cbd5e1; text-align: center; }
+    .cell-negative { background-color: #fef2f2 !important; color: #dc2626; }
+    .cell-ghost { background-color: #fff7ed !important; color: #d97706; }
+    .cell-critical { background-color: #fff1f2 !important; color: #be123c; border: 1px solid #fda4af;}
+    .cap-badge { color: #ea580c; font-size: 0.65rem; font-weight: 800; position:absolute; top:2px; right:4px;}
+
+    .tag { display: inline-block; padding: 3px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; margin-right: 4px; }
+    .tag-b2b { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .tag-fast { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .tag-std { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .tag-slow { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .tag-ultra { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .triage-badge { background: #ef4444; color: white; border-radius: 50%; padding: 2px 6px; font-size: 0.7rem; font-weight: bold; margin-left: 5px; vertical-align: top;}
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,23,42,0.6); z-index: 1000; align-items: center; justify-content: center; }
+    .modal-box { background: #fff; padding: 25px; border-radius: 12px; width: 450px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); max-height: 90vh; overflow-y: auto;}
+    .modal-title { font-size: 1.1rem; font-weight: 700; color: #1e293b; margin-bottom: 5px; }
+    .modal-sub { font-size: 0.8rem; color: #64748b; margin-bottom: 20px; }
+    .modal-math { background: #f8fafc; padding: 10px; border-radius: 6px; border: 1px solid #e2e8f0; font-family: monospace; font-size: 0.8rem; color: #334155; margin-bottom: 15px; line-height: 1.4;}
+    
+    .input-group { margin-bottom: 15px; }
+    .input-group label { display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 5px; text-transform: uppercase;}
+    .modal-input { width: 100%; padding: 8px; border: 2px solid #cbd5e1; border-radius: 6px; font-size: 1rem; font-weight: 700; box-sizing: border-box; outline: none; }
+    .modal-input:focus { border-color: #38bdf8; }
+    
+    .modal-btns { display: flex; justify-content: space-between; gap: 10px; margin-top:20px;}
+    .btn-cancel { background: #e2e8f0; color: #475569; } .btn-cancel:hover { background: #cbd5e1; }
+    .btn-revert { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; } .btn-revert:hover { background: #fee2e2; }
+
+    .info-text h4 { margin: 15px 0 5px 0; color: #0f172a; font-size:0.9rem;}
+    .info-text p, .info-text ul { font-size: 0.8rem; color: #475569; margin: 0 0 10px 0; padding-left: 20px;}
+    .info-text code { background: #f1f5f9; padding: 2px 4px; border-radius: 4px; font-weight:bold; color: #2563eb;}
+  </style>
+</head>
+<body>
+
+  <div class="app-nav">
+    <div class="nav-brand">Sales & Forecast Universe</div>
+    <div class="nav-links">
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=Piloting'">Macro Piloting</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=ModelSummary'">Model Summary</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=CityStore'">City & Store</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=GridSize'">Grid Size</button>
+      <button class="nav-btn active" onclick="window.top.location.href='{{APP_URL}}?page=ShortageCorrection'">Shortage Correction</button>
+    </div>
+    <div class="info-bulb" onclick="document.getElementById('info-modal').style.display='flex'">💡</div>
+  </div>
+
+  <div class="macro-bar">
+    <div style="display:flex; align-items:center; gap:15px; flex-wrap:wrap;">
+      <input type="text" id="global-search" class="global-search" placeholder="🔍 Search Models & Items..." onkeyup="executeFilterEngine()">
+      <button class="btn btn-triage" id="btn-triage" onclick="toggleTriageMode()">🚨 Show Pending Interventions</button>
+      <button class="btn btn-trace" id="btn-toggle-trace" onclick="toggleTraceLog()">🔍 Show Calculation Steps</button>
+    </div>
+    <div style="display:flex; align-items:center; gap: 15px;">
+      <div>
+        <label style="display:block; font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom:4px;">Display View</label>
+        <div style="display:flex; align-items:center; gap: 8px;">
+          <select id="f-year" class="native-select" style="font-weight:700;" onchange="handleYearChange()">
+             <option value="2026">2026</option>
+             <option value="2025">2025</option>
+          </select>
+          <span style="font-weight:700; color:#cbd5e1;">|</span>
+          <input type="number" id="f-start" min="1" max="53" value="1" onchange="renderTable()" class="native-input">
+          <span style="font-weight:700; color:#64748b; font-size:0.8rem;">TO</span>
+          <input type="number" id="f-end" min="1" max="53" value="20" onchange="renderTable()" class="native-input">
+        </div>
+      </div>
+      <button class="btn btn-sync" id="btn-export" onclick="promptExport()" style="height:35px; align-self:flex-end;">💾 Export DB</button>
+    </div>
+  </div>
+
+  <div class="filters-wrapper" id="custom-filters-container"></div>
+
+  <div class="table-wrapper" onclick="closeAllPanels(event)">
+    <table class="grid-table" id="grid-table">
+      <thead id="grid-head"></thead>
+      <tbody id="grid-body">
+        <tr><td colspan="5" class="loading-msg">Aggregating Prescriptive Engine...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="modal-overlay" id="dna-modal" onclick="if(event.target===this) this.style.display='none'">
+    <div class="modal-box">
+      <div class="modal-title" id="dna-title">Model Name</div>
+      <div class="modal-sub">Model DNA & Logic Parameters</div>
+      <div style="font-size:0.85rem; color:#475569; margin-bottom:15px; line-height:1.6;">
+        <div style="display:flex; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:5px;">
+          <b>Classification:</b> <span id="dna-class"></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding:5px 0;">
+          <b>Substitution Brunt (Y%):</b> <span id="dna-y" style="font-weight:700;"></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding:5px 0;">
+          <b>B2B Consistency Rate:</b> <span id="dna-b2b" style="font-weight:700;"></span>
+        </div>
+      </div>
+      <b style="font-size:0.8rem; text-transform:uppercase; color:#64748b;">Active X% Thresholds</b>
+      <ul id="dna-x-list" style="font-size:0.85rem; color:#334155; background:#f8fafc; padding:10px 10px 10px 25px; border-radius:6px; border:1px solid #e2e8f0;"></ul>
+      <div class="modal-btns" style="justify-content: flex-end; margin-top:15px;">
+        <button class="btn btn-cancel" onclick="document.getElementById('dna-modal').style.display='none'">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="info-modal" onclick="if(event.target===this) this.style.display='none'">
+    <div class="modal-box" style="width:550px;">
+      <div class="modal-title">Demand Sensing Engine</div>
+      <div class="modal-sub">Mathematical Rules & Safety Caps</div>
+      <div class="info-text">
+        <p>Base Formula: <code>Realized / { 1 - (Shortage% * Y% * X%) }</code></p>
+        <h4>1. Triage Workflow</h4>
+        <p>Cells with >30% Shortage, Negative Sales, or Ghost anomalies turn red. They must be manually fixed or validated using the <b>✔️ Validate System Value</b> button. Click the 🚨 button to filter for these.</p>
+        <h4>2. The Ephemeride Audit Trail</h4>
+        <p>Whenever you override or validate a number, enter an Ephemeride (Reason for Correction). This text saves permanently and exports dynamically to your Database.</p>
+        <h4>3. Safety Caps</h4>
+        <p><b>LS1 Paradox Check:</b> Before applying Last Year's Seasonality, system checks Last Year's Shortage. If LY Shortage >30%, it abandons LS1 and moves to LS2.</p>
+        <p><b>Smart LS2 Hierarchy:</b> If LS1 fails, the system calculates seasonality across all 6 hierarchies (DSM -> Sport). It auto-selects the curve that sits closest to the item's current YTD Average to guarantee the safest anchor.</p>
+      </div>
+      <div class="modal-btns" style="justify-content: flex-end;"><button class="btn btn-cancel" onclick="document.getElementById('info-modal').style.display='none'">Close</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="override-modal" onclick="if(event.target===this) closeModal()">
+    <div class="modal-box">
+      <div class="modal-title" id="modal-title">Item Name</div>
+      <div class="modal-sub" id="modal-wk">Week 1.2026</div>
+      
+      <button id="btn-validate-sys" class="btn btn-validate" onclick="validateSystemValue()" style="display:none;">✔️ Validate System Value</button>
+      
+      <div class="modal-math" id="modal-math"></div>
+      
+      <div class="input-group">
+        <label>Override Cell X% (System: <span id="modal-def-x">100</span>%)</label>
+        <input type="number" id="modal-x" class="modal-input" placeholder="e.g. 150">
+      </div>
+      <div class="input-group">
+        <label>Manual True Demand (Units)</label>
+        <input type="number" id="modal-td" class="modal-input" placeholder="Enter absolute units">
+      </div>
+      <div class="input-group">
+        <label>Ephemeride (Reason for Correction)</label>
+        <textarea id="modal-ephemeride" class="modal-input" placeholder="e.g., Marketing dropped a surprise campaign..." rows="2" style="resize: vertical; font-weight: 500; font-size: 0.85rem;"></textarea>
+      </div>
+      
+      <div id="modal-trace-container" style="background:#f1f5f9; padding:10px; border-radius:6px; border:1px solid #cbd5e1; margin-bottom:15px; font-size:0.75rem; font-family:monospace; color:#334155; max-height:150px; overflow-y:auto; display:none;">
+        <div style="font-weight:bold; margin-bottom:5px; border-bottom:1px solid #cbd5e1; padding-bottom:3px; color:#0f172a;">🛠️ Calculation Steps</div>
+        <div id="modal-trace-log" style="line-height:1.5;"></div>
+      </div>
+
+      <div class="modal-btns">
+        <button class="btn btn-revert" onclick="revertCell()">↺ Revert Cell</button>
+        <div>
+          <button class="btn btn-cancel" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-sync" id="btn-save" onclick="saveCellOverrides()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allData = [];
+    let shortageMap = {};
+    let settingsMap = {};
+    
+    let wkData = {}; 
+    let hierarchyTotals = {}; 
+    let weekMaxByYear = {};
+    let availableYears = [2025, 2026];
+    
+    let activeModelList = [];
+    let filteredData = [];
+    let activeEdit = { code: null, week: null, isModel: false, hasItems: false, sysTd: null };
+    
+    let tdHistory = {}; 
+    let triageMode = false;
+    let showTraceLog = false;
+    
+    const filterDefs = [
+      { id: 'rng', label: 'Range' }, { id: 'abc', label: 'Code ABC' },
+      { id: 'spt', label: 'Sport' }, { id: 'dep', label: 'Department' },
+      { id: 'sdep', label: 'SubDept' }, { id: 'nop', label: 'NOP' },
+      { id: 'dsm', label: 'DSM' }, { id: 'fam', label: 'Family' }
+    ];
+    let selectedFilters = { rng:[], abc:[], spt:[], dep:[], sdep:[], nop:[], dsm:[], fam:[] };
+    let activePanelId = null;
+
+    window.onload = function() {
+      google.script.run.withSuccessHandler(initDashboard)
+        .withFailureHandler(e => {
+            document.getElementById('grid-body').innerHTML = `<tr><td colspan="10" style="color:red; text-align:center; padding:30px;"><b>Server Error:</b><br>${e.message}</td></tr>`;
+        }).getShortageInitData();
+    };
+
+    function initDashboard(responseStr) {
+      try {
+        let payload = JSON.parse(responseStr);
+        allData = JSON.parse(payload.history || '[]');
+        shortageMap = payload.shortage || {};
+        settingsMap = payload.settings || {};
+        
+        let yearSet = new Set();
+        weekMaxByYear = {};
+        
+        allData.forEach(r => Object.keys(r.w).forEach(k => {
+            let pts = k.split('.');
+            let wk = parseInt(pts[0]);
+            let yr = parseInt(pts[1]);
+            yearSet.add(yr);
+            if (!weekMaxByYear[yr]) weekMaxByYear[yr] = 0;
+            if (wk > weekMaxByYear[yr]) weekMaxByYear[yr] = wk;
+        }));
+        
+        availableYears = Array.from(yearSet).sort();
+        let displayYear = availableYears.length > 0 ? availableYears[availableYears.length - 1] : 2026;
+        
+        let yrDropdown = document.getElementById('f-year');
+        yrDropdown.innerHTML = '';
+        availableYears.slice().reverse().forEach(y => {
+           yrDropdown.innerHTML += `<option value="${y}">${y}</option>`;
+        });
+        
+        document.getElementById('f-year').value = displayYear;
+        document.getElementById('f-start').value = 1;
+        document.getElementById('f-end').value = weekMaxByYear[displayYear] || 53;
+        
+        calculateClassifications();
+        buildCustomFilterUI();
+        executeFilterEngine();
+      } catch(err) {
+        document.getElementById('grid-body').innerHTML = `<tr><td colspan="10" style="color:red; text-align:center; padding:30px;"><b>Dashboard Logic Error:</b><br>${err.message}</td></tr>`;
+      }
+    }
+
+    function handleYearChange() {
+      let selectedYear = parseInt(document.getElementById('f-year').value);
+      document.getElementById('f-start').value = 1;
+      document.getElementById('f-end').value = weekMaxByYear[selectedYear] || 53;
+      executeFilterEngine(); 
+    }
+
+    function toggleTriageMode() {
+        triageMode = !triageMode;
+        const btn = document.getElementById('btn-triage');
+        if (triageMode) {
+            btn.classList.add('active');
+            btn.textContent = '❌ Clear Triage Filter';
+        } else {
+            btn.classList.remove('active');
+            btn.textContent = '🚨 Show Pending Interventions';
+        }
+        executeFilterEngine();
+    }
+
+    function toggleTraceLog() {
+        showTraceLog = !showTraceLog;
+        const btn = document.getElementById('btn-toggle-trace');
+        if (showTraceLog) {
+            btn.classList.add('active');
+            btn.textContent = '❌ Hide Calculation Steps';
+        } else {
+            btn.classList.remove('active');
+            btn.textContent = '🔍 Show Calculation Steps';
+        }
+    }
+
+    function calculateClassifications() {
+      let tempModels = {};
+      wkData = {}; 
+      hierarchyTotals = { spt: {}, dep: {}, sdep: {}, nop: {}, typ: {}, dsm: {}, fam: {}, total: {} };
+
+      allData.forEach(r => {
+        if (!r.mod || !r.itm) return; 
+        let mParts = r.mod.split('::');
+        let mCode = (mParts[1] || mParts[0]).toUpperCase();
+        let iParts = r.itm.split('::');
+        let iCode = (iParts[1] || iParts[0]).toUpperCase();
+
+        if (!tempModels[mCode]) tempModels[mCode] = { 
+           name: r.mod, totalQty: 0, b2bQty: 0, items: {}, 
+           spt: r.spt, dep: r.dep, sdep: r.sdep, nop: r.nop, typ: r.typ, dsm: r.dsm, fam: r.fam 
+        };
+        if (!tempModels[mCode].items[iCode]) tempModels[mCode].items[iCode] = { name: r.itm, p90Arr: [] };
+
+        if(!wkData[mCode]) wkData[mCode] = {};
+        if(!wkData[mCode][iCode]) wkData[mCode][iCode] = {};
+
+        Object.keys(r.w).forEach(wkStr => {
+           if (r.w[wkStr] && r.w[wkStr].q) {
+             let q = r.w[wkStr].q;
+             if(!wkData[mCode][iCode][wkStr]) wkData[mCode][iCode][wkStr] = { total: 0, b2b: 0 };
+             wkData[mCode][iCode][wkStr].total += q;
+             if (r.ch.toUpperCase() === 'SALES WITH OTHERS') wkData[mCode][iCode][wkStr].b2b += q;
+             
+             tempModels[mCode].items[iCode].p90Arr.push(q);
+             tempModels[mCode].totalQty += q;
+             if (r.ch.toUpperCase() === 'SALES WITH OTHERS') tempModels[mCode].b2bQty += q;
+
+             ['dsm', 'typ', 'nop', 'sdep', 'dep', 'spt', 'fam'].forEach(h => {
+                 let val = r[h];
+                 if (val) {
+                     if (!hierarchyTotals[h][val]) hierarchyTotals[h][val] = { w: {}, total: 0 };
+                     hierarchyTotals[h][val].w[wkStr] = (hierarchyTotals[h][val].w[wkStr] || 0) + q;
+                     hierarchyTotals[h][val].total += q;
+                 }
+             });
+           }
+        });
+      });
+
+      Object.keys(tempModels).forEach(mCode => {
+         Object.keys(tempModels[mCode].items).forEach(iCode => {
+            let arr = tempModels[mCode].items[iCode].p90Arr.filter(x => x > 0).sort((a,b) => a-b);
+            tempModels[mCode].items[iCode].p90 = arr.length > 0 ? arr[Math.floor(arr.length * 0.9)] : 0;
+         });
+      });
+
+      let modelArray = Object.keys(tempModels).map(k => ({ code: k, ...tempModels[k] }));
+      
+      let totalCompanyQty = modelArray.reduce((sum, m) => sum + m.totalQty, 0);
+      let fastThresholdVolume = totalCompanyQty * 0.20;
+      
+      modelArray.sort((a,b) => b.totalQty - a.totalQty);
+      let runningVolume = 0;
+
+      modelArray.forEach(m => {
+         let tags = [];
+         let avg = m.totalQty / 106; 
+         let b2bRatio = m.totalQty > 0 ? (m.b2bQty / m.totalQty) : 0;
+
+         m.isB2B = b2bRatio > 0.25;
+         if (m.isB2B) tags.push('<span class="tag tag-b2b">🏢 B2B Heavy</span>');
+
+         runningVolume += m.totalQty;
+
+         if (runningVolume <= fastThresholdVolume && m.totalQty > 0) { 
+            m.classif = 'Fast'; tags.push('<span class="tag tag-fast">⚡ Fast</span>'); 
+         }
+         else if (avg >= 10 && avg <= 50) { 
+            m.classif = 'Slow'; tags.push('<span class="tag tag-slow">🐢 Slow</span>'); 
+         }
+         else if (avg < 10) { 
+            m.classif = 'Ultra'; tags.push('<span class="tag tag-ultra">🐌 Ultra</span>'); 
+         }
+         else { 
+            m.classif = 'Std'; tags.push('<span class="tag tag-std">Standard</span>'); 
+         }
+         
+         m.tagHtml = tags.join('');
+      });
+
+      activeModelList = modelArray;
+    }
+
+    function buildCustomFilterUI() {
+      let container = document.getElementById('custom-filters-container');
+      let html = '';
+      filterDefs.forEach(def => {
+        html += `
+          <div class="filter-group">
+            <label>${def.label}</label>
+            <div class="custom-select-btn" id="btn-${def.id}" onclick="togglePanel(event, '${def.id}')">All Selected</div>
+            <div class="custom-select-panel" id="panel-${def.id}">
+              <input type="text" class="custom-search" placeholder="Search..." onkeyup="searchPanel(event, '${def.id}')" onclick="event.stopPropagation()">
+              <div id="list-${def.id}"></div>
+            </div>
+          </div>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function togglePanel(e, id) {
+      e.stopPropagation();
+      const panel = document.getElementById(`panel-${id}`);
+      const wasActive = panel.classList.contains('active');
+      closeAllPanels();
+      if(!wasActive) { panel.classList.add('active'); activePanelId = id; }
+    }
+
+    function closeAllPanels() {
+      document.querySelectorAll('.custom-select-panel').forEach(p => p.classList.remove('active'));
+      activePanelId = null; 
+    }
+    
+    function searchPanel(e, id) {
+      const term = e.target.value.toLowerCase();
+      const items = document.querySelectorAll(`#list-${id} .checkbox-item`);
+      items.forEach(item => { item.style.display = item.textContent.toLowerCase().includes(term) ? 'flex' : 'none'; });
+    }
+
+    function handleCheck(id, val) {
+      const arr = selectedFilters[id];
+      const idx = arr.indexOf(val);
+      if(idx > -1) arr.splice(idx, 1); else arr.push(val);
+      document.getElementById(`btn-${id}`).textContent = arr.length === 0 ? 'All Selected' : `${arr.length} Selected`;
+      executeFilterEngine();
+    }
+
+    function executeFilterEngine() {
+      const term = document.getElementById('global-search').value.toLowerCase();
+      
+      let initialFilter = activeModelList.filter(m => {
+        if(term && !m.name.toLowerCase().includes(term)) return false;
+        for(let key in selectedFilters) {
+          if(selectedFilters[key].length > 0 && !selectedFilters[key].includes(m[key])) return false;
+        }
+        return true;
+      });
+
+      filterDefs.forEach(def => {
+        if(def.id === activePanelId) return; 
+        let validOptions = new Set(initialFilter.map(m => m[def.id]).filter(Boolean));
+        let listHtml = '';
+        Array.from(validOptions).sort().forEach(val => {
+          let isChecked = selectedFilters[def.id].includes(val) ? 'checked' : '';
+          let safeVal = val.replace(/"/g, '&quot;');
+          let displayVal = val.includes('::') ? `${val.split('::')[0]} <span style="color:#94a3b8; font-size:0.75rem;">[${val.split('::')[1]}]</span>` : val;
+          listHtml += `<label class="checkbox-item" onclick="event.stopPropagation()"><input type="checkbox" value="${safeVal}" ${isChecked} onchange="handleCheck('${def.id}', this.value)">${displayVal}</label>`;
+        });
+        document.getElementById(`list-${def.id}`).innerHTML = listHtml;
+      });
+
+      filteredData = initialFilter;
+      precomputeAllTD(); 
+
+      const activeYear = document.getElementById('f-year').value;
+      const startWk = parseInt(document.getElementById('f-start').value);
+      const endWk = parseInt(document.getElementById('f-end').value);
+
+      filteredData.forEach(m => {
+          let viewYrSales = 0;
+          let triageCount = 0;
+          Object.keys(m.items).forEach(iCode => {
+              for (let w = startWk; w <= endWk; w++) {
+                  let wkStr = `${w}.${activeYear}`;
+                  viewYrSales += (wkData[m.code][iCode]?.[wkStr]?.total || 0);
+                  
+                  let tdRes = tdHistory[m.code][iCode][wkStr];
+                  if (tdRes && tdRes.triageReq) triageCount++;
+              }
+          });
+          m._viewYrSales = viewYrSales;
+          m._triageCount = triageCount;
+      });
+
+      if (triageMode) {
+          filteredData = filteredData.filter(m => m._triageCount > 0);
+      }
+      
+      filteredData.sort((a,b) => b._viewYrSales - a._viewYrSales);
+
+      renderTable();
+    }
+
+    function precomputeAllTD() {
+        tdHistory = {};
+        filteredData.forEach(m => {
+            tdHistory[m.code] = {};
+            Object.keys(m.items).forEach(iCode => {
+                tdHistory[m.code][iCode] = generateTDHistory(m, iCode);
+            });
+        });
+    }
+
+    function generateTDHistory(m, iCode) {
+        let history = {};
+        let prevValidTD = 0;
+        let b2bWkCount = 0; let activeWkCount = 0;
+
+        Object.keys(wkData[m.code][iCode] || {}).forEach(wk => {
+            if (wkData[m.code][iCode][wk].total > 0) activeWkCount++;
+            if (wkData[m.code][iCode][wk].b2b > 0) b2bWkCount++;
+        });
+        let b2bConsistency = activeWkCount > 0 ? (b2bWkCount / activeWkCount) : 0;
+
+        availableYears.slice().sort((a,b)=>a-b).forEach(y => {
+            for(let w=1; w<=53; w++) {
+                let wkStr = `${w}.${y}`;
+                let realQty = wkData[m.code]?.[iCode]?.[wkStr]?.total || 0;
+                let shtg = shortageMap[iCode]?.[wkStr] || shortageMap[m.code]?.[wkStr] || 0;
+
+                let res = computeSingleWeekTD(realQty, shtg, m, iCode, wkStr, b2bConsistency, prevValidTD);
+                history[wkStr] = res;
+
+                if ((realQty >= 0 && res.td > 0 && !res.overriden && res.flag !== 'ghost') || (res.overriden && res.td > 0)) {
+                    prevValidTD = res.td;
+                }
+            }
+        });
+        history._b2bPct = b2bConsistency; 
+        return history;
+    }
+
+    function computeSingleWeekTD(realized, shtg, m, iCode, wkStr, b2bConsistency, prevTD) {
+       let trace = [];
+       trace.push(`[Step 1] Initial: Realized=${realized}, Shtg=${(shtg*100).toFixed(1)}%, Class=${m.classif}`);
+       
+       let cfg = settingsMap[iCode] || settingsMap[m.code] || {};
+       let mCfg = settingsMap[m.code] || {};
+       
+       let parts = wkStr.split('.');
+       let targetWkNum = parseInt(parts[0]);
+       let targetYr = parseInt(parts[1]);
+       
+       let isOverridden = (cfg.WEEKS?.[wkStr]?.CELL_TD !== undefined && cfg.WEEKS?.[wkStr]?.CELL_TD !== null) || 
+                          (cfg.WEEKS?.[wkStr]?.CELL_X !== undefined && cfg.WEEKS?.[wkStr]?.CELL_X !== null);
+       
+       let triageReq = false;
+       if (!isOverridden && (shtg > 0.30 || realized < 0 || (realized === 0 && shtg > 0))) {
+           triageReq = true;
+       }
+
+       if (cfg.WEEKS?.[wkStr]?.CELL_TD !== undefined && cfg.WEEKS?.[wkStr]?.CELL_TD !== null) {
+           trace.push(`[Final] User Override Active: ${cfg.WEEKS[wkStr].CELL_TD} units.`);
+           return { td: cfg.WEEKS[wkStr].CELL_TD, overriden: true, sysX: 0, finalX: 0, y: 0, flag: 'ovr', trace, triageReq: false };
+       }
+
+       if (realized < 0) {
+           trace.push(`[Final] Negative Sales. Time-Travel Fallback to Prev Week TD = ${Math.round(prevTD)}`);
+           return { td: prevTD, overriden: false, sysX: 0, finalX: 0, y: 0, flag: 'negative', trace, triageReq };
+       }
+       if (realized === 0 && shtg > 0) {
+           trace.push(`[Final] Ghost Model (0 Sales, >0% Shtg). Manual Input Req.`);
+           return { td: 0, overriden: false, flag: 'ghost', trace, triageReq };
+       }
+       if (realized === 0 && shtg === 0) {
+           trace.push(`[Final] Empty Week.`);
+           return { td: 0, overriden: false, flag: 'empty', trace, triageReq: false };
+       }
+
+       let sysX = 1.0;
+       if (m.classif === 'Fast') sysX = shtg > 0.10 ? 1.50 : (shtg > 0 ? 1.25 : 1.0);
+       else if (m.classif === 'Slow') sysX = shtg > 0.10 ? 1.0 : (shtg > 0.03 ? 0.50 : 0.05);
+       else if (m.classif === 'Ultra') sysX = shtg > 0.10 ? 0.50 : (shtg > 0.03 ? 0.25 : 0.01);
+       else sysX = shtg > 0.10 ? 1.50 : (shtg > 0.03 ? 1.0 : 0.50);
+
+       let cellX = cfg.WEEKS?.[wkStr]?.CELL_X;
+       let modX = mCfg.MOD_X;
+       let finalX = (cellX !== undefined && cellX !== null) ? (cellX/100) : ((modX !== undefined && modX !== null) ? (modX/100) : sysX);
+
+       let subst = mCfg.SUBST || 'Low';
+       let y = subst === 'High' ? 0.25 : (subst === 'Medium' ? 0.66 : 1.0);
+
+       trace.push(`[Step 2] Multipliers: Y=${y}, X=${finalX} (SysX=${sysX})`);
+
+       let brunt = shtg * y * finalX;
+       let denom = Math.max(0.01, 1 - brunt); 
+       let baseTd = realized / denom;
+       trace.push(`[Step 3] Base Math: ${realized} / ${denom.toFixed(4)} = ${Math.round(baseTd)}`);
+
+       if (m.isB2B && shtg > 0.20 && b2bConsistency >= 0.25) {
+          let b2bTotal = 0, count = 0;
+          Object.keys(wkData[m.code][iCode] || {}).forEach(wk => { 
+             b2bTotal += wkData[m.code][iCode][wk].b2b || 0; count++; 
+          });
+          let avgB2B = count > 0 ? (b2bTotal/count) : 0;
+          
+          let lyWk = `${parts[0]}.${parseInt(parts[1])-1}`;
+          let lyB2B = wkData[m.code][iCode]?.[lyWk]?.b2b || 0;
+          
+          let addOn = (avgB2B + lyB2B) / 2;
+          baseTd += addOn;
+          trace.push(`[Step 4] B2B Consistency Met. Add-on: +${Math.round(addOn)} (Total: ${Math.round(baseTd)})`);
+       }
+
+       let p90 = m.items[iCode].p90 || 0;
+       trace.push(`[Step 5] Safety Checks: P90 Threshold=${Math.round(p90)}`);
+       
+       if (shtg > 0.30 || (baseTd > p90 && p90 > 0)) {
+          let trigReason = shtg > 0.30 ? "Hard Cap (>30% Shtg)" : "P90 Exceeded";
+          trace.push(`[Step 6] Trigger: ${trigReason}. Attempting LS1...`);
+          
+          let lyWk = `${parts[0]}.${parseInt(parts[1])-1}`;
+          let lySales = wkData[m.code][iCode]?.[lyWk]?.total || 0;
+          let lyShtg = shortageMap[iCode]?.[lyWk] || shortageMap[m.code]?.[lyWk] || 0;
+          
+          if (lySales > 0 && lyShtg <= 0.30) {
+             let lyBrunt = lyShtg * y * finalX;
+             let lyDenom = Math.max(0.01, 1 - lyBrunt);
+             let lyBaseTd = lySales / lyDenom;
+
+             let cyTotal = 0, lyTotal = 0;
+             Object.keys(wkData[m.code][iCode]).forEach(w => {
+                let wPts = w.split('.');
+                let wNum = parseInt(wPts[0]);
+                if (wNum <= targetWkNum) {
+                   if(w.endsWith(`.${targetYr}`)) cyTotal += wkData[m.code][iCode][w].total;
+                   if(w.endsWith(`.${targetYr-1}`)) lyTotal += wkData[m.code][iCode][w].total;
+                }
+             });
+             let growth = lyTotal > 0 ? (cyTotal - lyTotal) / lyTotal : 0;
+             let capTd = lyBaseTd * (1 + growth);
+             
+             trace.push(`[Step 7] LS1 Valid: LY_Shtg=${(lyShtg*100).toFixed(1)}%, YTD_Growth=${(growth*100).toFixed(1)}%. LS1_Cap=${Math.round(capTd)}`);
+             
+             if (shtg <= 0.30 && baseTd <= (capTd * 1.20)) {
+                trace.push(`[Final] Peak Buffer: BaseTD is within 20% of LS1. Breakout allowed.`);
+                return { td: baseTd, overriden: (cellX !== undefined && cellX !== null), sysX, finalX, y, flag: 'std', trace, triageReq };
+             }
+             let flagName = shtg > 0.30 ? 'hardcapL1' : 'capL1';
+             let finalTd = Math.max(realized, capTd);
+             trace.push(`[Final] LS1 Enforced: Max(Realized, LS1_Cap) = ${Math.round(finalTd)}`);
+             return { td: finalTd, overriden: (cellX !== undefined && cellX !== null), sysX, finalX, y, flag: flagName, orig: baseTd, trace, triageReq };
+          } 
+          else {
+             trace.push(`[Step 7] LS1 Invalid/Empty (LY_Shtg=${(lyShtg*100).toFixed(1)}%). Attempting Smart LS2...`);
+             
+             let ytdVol = 0, weeksPassed = 0;
+             Object.keys(wkData[m.code][iCode]).forEach(w => {
+                 let wPts = w.split('.');
+                 let wNum = parseInt(wPts[0]);
+                 if(wNum <= targetWkNum && w.endsWith(`.${targetYr}`)) { 
+                     ytdVol += wkData[m.code][iCode][w].total; 
+                     weeksPassed++; 
+                 }
+             });
+             let arr = weeksPassed > 0 ? (ytdVol / weeksPassed) * 52 : ytdVol;
+             let ytdAvg = weeksPassed > 0 ? (ytdVol / weeksPassed) : 0;
+             
+             let bestCap = null;
+             let bestHName = null;
+             let minDiff = Infinity;
+             
+             ['dsm', 'typ', 'nop', 'sdep', 'dep', 'spt', 'fam'].forEach(h => {
+                 let val = m[h];
+                 if (val && hierarchyTotals[h] && hierarchyTotals[h][val] && hierarchyTotals[h][val].total > 0) {
+                     let hNode = hierarchyTotals[h][val];
+                     let wkWeight = (hNode.w[wkStr] || 0) / hNode.total;
+                     let capTd = arr * wkWeight;
+                     
+                     let diff = Math.abs(capTd - ytdAvg);
+                     if (diff < minDiff) {
+                         minDiff = diff;
+                         bestCap = capTd;
+                         bestHName = h;
+                     }
+                 }
+             });
+
+             if (bestCap !== null) {
+                trace.push(`[Step 8] Smart LS2 Executed. Evaluated 7 hierarchies. [${bestHName.toUpperCase()}] anchor closest to YTD Avg (${Math.round(ytdAvg)}). LS2_Cap=${Math.round(bestCap)}`);
+                
+                if (shtg <= 0.30 && baseTd <= (bestCap * 1.20)) {
+                   trace.push(`[Final] Peak Buffer: BaseTD is within 20% of LS2. Breakout allowed.`);
+                   return { td: baseTd, overriden: (cellX !== undefined && cellX !== null), sysX, finalX, y, flag: 'std', trace, triageReq };
+                }
+                let flagName = shtg > 0.30 ? 'hardcapL2' : 'capL2';
+                let finalTd = Math.max(realized, bestCap);
+                trace.push(`[Final] LS2 Enforced: Max(Realized, LS2_Cap) = ${Math.round(finalTd)}`);
+                return { td: finalTd, overriden: (cellX !== undefined && cellX !== null), sysX, finalX, y, flag: flagName, orig: baseTd, trace, triageReq };
+             } else {
+                trace.push(`[Final] LS2 also missing. Falling back to Base Math.`);
+             }
+          }
+       } else {
+           trace.push(`[Final] Math within safe bounds. No caps needed.`);
+       }
+
+       return { td: baseTd, overriden: (cellX !== undefined && cellX !== null), sysX, finalX, y, flag: 'std', trace, triageReq };
+    }
+
+    function pushSettingBulk(code, week, td, x, eph, callback) {
+        if (!settingsMap[code]) settingsMap[code] = {};
+        if (!settingsMap[code].WEEKS) settingsMap[code].WEEKS = {};
+        if (!settingsMap[code].WEEKS[week]) settingsMap[code].WEEKS[week] = {};
+        
+        let map = settingsMap[code].WEEKS[week];
+        if (td === null) delete map.CELL_TD; else map.CELL_TD = td;
+        if (x === null) delete map.CELL_X; else map.CELL_X = x;
+        if (eph === null) delete map.EPHEMERIDE; else map.EPHEMERIDE = eph;
+
+        let calls = 0;
+        let checkDone = () => { calls++; if(calls >= 3 && callback) callback(); };
+
+        let payloadTD = JSON.stringify({ code: code, type: 'CELL_TD', key: week, value: td });
+        let payloadX = JSON.stringify({ code: code, type: 'CELL_X', key: week, value: x });
+        let payloadEph = JSON.stringify({ code: code, type: 'EPHEMERIDE', key: week, value: eph });
+
+        google.script.run.withSuccessHandler(checkDone).saveShortageSettings(payloadTD);
+        google.script.run.withSuccessHandler(checkDone).saveShortageSettings(payloadX);
+        google.script.run.withSuccessHandler(checkDone).saveShortageSettings(payloadEph);
+    }
+
+    function handleModelSettingChange(code, type, elem) {
+       elem.style.borderColor = '#059669'; 
+       let payload = JSON.stringify({ code: code, type: type, key: 'MODEL', value: elem.value === "" ? null : elem.value });
+       google.script.run.withSuccessHandler(() => { executeFilterEngine(); }).saveShortageSettings(payload);
+    }
+
+    function getClassificationBadge(cls) {
+        if(cls === 'Fast') return '<span class="tag tag-fast">⚡ Fast Seller</span>';
+        if(cls === 'Slow') return '<span class="tag tag-slow">🐢 Slow Seller</span>';
+        if(cls === 'Ultra') return '<span class="tag tag-ultra">🐌 Ultra Slow</span>';
+        return '<span class="tag tag-std">Standard</span>';
+    }
+
+    function openDnaModal(mCode, mName, classif, subst, b2bPct) {
+        document.getElementById('dna-title').textContent = mName.replace(/&quot;/g, '"');
+        document.getElementById('dna-class').innerHTML = getClassificationBadge(classif);
+        document.getElementById('dna-y').textContent = subst === 'High' ? '25%' : (subst === 'Medium' ? '66%' : '100%');
+        document.getElementById('dna-b2b').textContent = (b2bPct * 100).toFixed(1) + '%';
+
+        let xList = '';
+        if (classif === 'Fast') {
+            xList = `<li>1-10% Shortage ➔ <b>125% X Multiplier</b></li><li>>10% Shortage ➔ <b>150% X Multiplier</b></li>`;
+        } else if (classif === 'Slow') {
+            xList = `<li>1-3% Shortage ➔ <b>5% X Multiplier</b></li><li>3-10% Shortage ➔ <b>50% X Multiplier</b></li><li>>10% Shortage ➔ <b>100% X Multiplier</b></li>`;
+        } else if (classif === 'Ultra') {
+            xList = `<li>1-3% Shortage ➔ <b>1% X Multiplier</b></li><li>3-10% Shortage ➔ <b>25% X Multiplier</b></li><li>>10% Shortage ➔ <b>50% X Multiplier</b></li>`;
+        } else {
+            xList = `<li>1-3% Shortage ➔ <b>50% X Multiplier</b></li><li>3-10% Shortage ➔ <b>100% X Multiplier</b></li><li>>10% Shortage ➔ <b>150% X Multiplier</b></li>`;
+        }
+        document.getElementById('dna-x-list').innerHTML = xList;
+        document.getElementById('dna-modal').style.display = 'flex';
+    }
+
+    function openCellModal(mCode, iCode, activeCode, name, wkStr, realized, shtg, isModel, hasItems) {
+      if (isModel && hasItems) { alert("Please override True Demand at the specific Item level for multi-item models."); return; }
+      
+      let tdData = tdHistory[mCode][iCode][wkStr];
+      activeEdit = { code: activeCode, week: wkStr, sysTd: tdData ? tdData.td : 0 };
+      
+      document.getElementById('modal-title').textContent = name.split('::')[0];
+      document.getElementById('modal-wk').textContent = `Week ${wkStr}`;
+      document.getElementById('modal-def-x').textContent = tdData && tdData.sysX ? (tdData.sysX * 100).toFixed(0) : 100;
+      
+      let cfg = settingsMap[activeCode]?.WEEKS?.[wkStr] || {};
+      document.getElementById('modal-x').value = (cfg.CELL_X !== undefined && cfg.CELL_X !== null) ? cfg.CELL_X : '';
+      document.getElementById('modal-td').value = (cfg.CELL_TD !== undefined && cfg.CELL_TD !== null) ? cfg.CELL_TD : '';
+      document.getElementById('modal-ephemeride').value = cfg.EPHEMERIDE || '';
+
+      let valBtn = document.getElementById('btn-validate-sys');
+      if (tdData && tdData.triageReq && !tdData.overriden) {
+          valBtn.style.display = 'block';
+      } else {
+          valBtn.style.display = 'none';
+      }
+
+      if (tdData) {
+         let mathStr = `Realized: <b>${Math.round(realized)}</b> | Shortage: <b>${(shtg*100).toFixed(1)}%</b>`;
+         if (tdData.flag === 'hardcapL1' || tdData.flag === 'hardcapL2') {
+             mathStr += `<br><span style="color:#ea580c; font-weight:bold;">⚠️ >30% Shortage Hard Cap</span><br>Formula aborted due to extreme volatility.<br>Capped via ${tdData.flag === 'hardcapL1' ? 'Last Year Seasonality' : 'Smart Typology Curve'} to ${Math.round(tdData.td)}.`;
+         } else if (tdData.flag === 'capL1' || tdData.flag === 'capL2') {
+             mathStr += `<br><span style="color:#ea580c; font-weight:bold;">⚠️ Safety Cap Triggered</span><br>Base Formula resulted in ${Math.round(tdData.orig)} units.<br>Capped via ${tdData.flag === 'capL1' ? 'Last Year Seasonality' : 'Smart Typology Curve'} to ${Math.round(tdData.td)}.`;
+         } else if (tdData.flag === 'negative') {
+             mathStr += `<br><span style="color:#dc2626; font-weight:bold;">⚠️ Negative Sales Anomaly</span><br>Math bypassed. Value copied from previous valid week.`;
+         } else if (tdData.flag === 'ghost') {
+             mathStr += `<br><span style="color:#ea580c; font-weight:bold;">⚠️ Manual Action Required</span><br>Ghost Model detected. Math bypassed.`;
+         } else {
+             mathStr += `<br>Brunt Y: ${(tdData.y*100).toFixed(0)}% | Active X: ${(tdData.finalX*100).toFixed(0)}%<br>= True Demand: ${Math.round(tdData.td)}`;
+         }
+         document.getElementById('modal-math').innerHTML = mathStr;
+
+         if (tdData.trace && showTraceLog) {
+             document.getElementById('modal-trace-log').innerHTML = tdData.trace.join('<br><br>');
+             document.getElementById('modal-trace-container').style.display = 'block';
+         } else {
+             document.getElementById('modal-trace-container').style.display = 'none';
+         }
+      } else {
+         document.getElementById('modal-trace-container').style.display = 'none';
+      }
+      
+      document.getElementById('override-modal').style.display = 'flex';
+      document.getElementById('modal-td').focus();
+    }
+
+    function closeModal() { document.getElementById('override-modal').style.display = 'none'; activeEdit = { code: null, week: null, sysTd: null }; }
+
+    function validateSystemValue() {
+      if (activeEdit.sysTd !== null) {
+          let ephVal = document.getElementById('modal-ephemeride').value;
+          let finalEph = ephVal !== "" ? ephVal : null;
+          let xVal = document.getElementById('modal-x').value;
+          let finalX = xVal !== "" ? parseFloat(xVal) : null;
+
+          pushSettingBulk(activeEdit.code, activeEdit.week, parseFloat(activeEdit.sysTd), finalX, finalEph, () => {
+              executeFilterEngine(); 
+              closeModal();
+          });
+      }
+    }
+
+    function saveCellOverrides() {
+      let xVal = document.getElementById('modal-x').value;
+      let tdVal = document.getElementById('modal-td').value;
+      let ephVal = document.getElementById('modal-ephemeride').value;
+      
+      let finalTd = tdVal !== "" ? parseFloat(tdVal) : null;
+      let finalX = xVal !== "" ? parseFloat(xVal) : null;
+      let finalEph = ephVal !== "" ? ephVal : null;
+
+      if (finalTd === null && finalX === null && finalEph === null) {
+          revertCell();
+      } else {
+          pushSettingBulk(activeEdit.code, activeEdit.week, finalTd, finalX, finalEph, () => { 
+              executeFilterEngine(); 
+              closeModal(); 
+          });
+      }
+    }
+    
+    function revertCell() {
+      pushSettingBulk(activeEdit.code, activeEdit.week, null, null, null, () => { 
+          executeFilterEngine(); 
+          closeModal(); 
+      });
+    }
+
+    function promptExport() {
+      let tabName = prompt("Enter Tab Name for Export (e.g., Target_May):");
+      if (!tabName || tabName.trim() === "") return;
+      triggerExport(tabName.trim(), false);
+    }
+
+    function triggerExport(tabName, overwriteFlag) {
+      const btn = document.getElementById('btn-export');
+      btn.disabled = true; btn.textContent = '⏳ Compiling...';
+
+      let headArr = ["Model Code", "Model Name", "Item Code", "Item Name", "Classification", "B2B Heavy", "Substitution", "Model X%"];
+      
+      let allWks = [];
+      availableYears.slice().forEach(y => { 
+         for(let w=1; w<=53; w++) allWks.push(`${w}.${y}`); 
+      });
+
+      allWks.forEach(wk => headArr.push(`W${wk}_TrueDemand`));
+      allWks.forEach(wk => headArr.push(`W${wk}_Realized`));
+      allWks.forEach(wk => headArr.push(`W${wk}_Shortage%`));
+      allWks.forEach(wk => headArr.push(`W${wk}_Overridden`));
+      allWks.forEach(wk => headArr.push(`W${wk}_Ephemeride`));
+
+      let exportData = [headArr];
+
+      filteredData.forEach(m => {
+        let mCfg = settingsMap[m.code] || {};
+        let subst = mCfg.SUBST || 'Low';
+        let modX = mCfg.MOD_X !== undefined ? mCfg.MOD_X : 100;
+
+        Object.keys(m.items).forEach(iCode => {
+          let rowBase = [m.code, m.name.split('::')[0], iCode, m.items[iCode].name.split('::')[0], m.classif, m.isB2B?"Yes":"No", subst, modX];
+          
+          let tdArr = [], realArr = [], shtgArr = [], ovrArr = [], ephArr = [];
+          let hasData = false;
+
+          allWks.forEach(wkStr => {
+            let realQty = wkData[m.code]?.[iCode]?.[wkStr]?.total || 0;
+            let shtg = shortageMap[iCode]?.[wkStr] || shortageMap[m.code]?.[wkStr] || 0;
+            let tdRes = tdHistory[m.code][iCode][wkStr] || { td: 0, overriden: false };
+            let ephVal = settingsMap[iCode]?.WEEKS?.[wkStr]?.EPHEMERIDE || settingsMap[m.code]?.WEEKS?.[wkStr]?.EPHEMERIDE || "";
+            
+            tdArr.push(Math.round(tdRes.td));
+            realArr.push(Math.round(realQty));
+            shtgArr.push(shtg);
+            ovrArr.push(tdRes.overriden ? "Yes" : "No");
+            ephArr.push(ephVal);
+
+            if(realQty > 0 || tdRes.td > 0) hasData = true;
+          });
+
+          if (hasData) exportData.push([...rowBase, ...tdArr, ...realArr, ...shtgArr, ...ovrArr, ...ephArr]);
+        });
+      });
+
+      google.script.run.withSuccessHandler(res => {
+        if (res === "EXISTS") {
+           if (confirm(`Tab '${tabName}' already exists. Do you want to overwrite it?`)) triggerExport(tabName, true);
+           else { btn.disabled = false; btn.textContent = '💾 Export DB'; }
+        } else { alert(res); btn.disabled = false; btn.textContent = '💾 Export DB'; }
+      }).withFailureHandler(err => {
+         alert("Export Failed: " + err.message); btn.disabled = false; btn.textContent = '💾 Export DB';
+      }).executeExport(tabName, JSON.stringify(exportData), overwriteFlag);
+    }
+
+    function toggleExpand(modelId, btnElement) {
+      const rows = document.querySelectorAll(`.child-of-${modelId}`);
+      let isExpanded = btnElement.textContent === '[-]';
+      rows.forEach(r => {
+        if (isExpanded) r.classList.remove('visible');
+        else r.classList.add('visible');
+      });
+      btnElement.textContent = isExpanded ? '[+]' : '[-]';
+    }
+    
+    function formatString(fusedStr, clickStr, triageCount) {
+      let badge = triageCount > 0 ? `<span class="triage-badge">${triageCount}</span>` : '';
+      if (!fusedStr.includes('::')) return `<a onclick="${clickStr}" class="clickable-name">${fusedStr}</a> ${badge}`;
+      let parts = fusedStr.split('::');
+      return `<a onclick="${clickStr}" class="clickable-name">${parts[0]} <span style="color:#94a3b8; font-size:0.75rem;">[${parts[1]}]</span></a> ${badge}`;
+    }
+
+    function renderTable() {
+      const activeYear = document.getElementById('f-year').value;
+      const startWk = parseInt(document.getElementById('f-start').value);
+      const endWk = parseInt(document.getElementById('f-end').value);
+      
+      const thead = document.getElementById('grid-head');
+      const tbody = document.getElementById('grid-body');
+
+      let hHtml = `<tr><th>Model / Item Name [Code]</th><th>Configuration</th>`;
+      for(let w = startWk; w <= endWk; w++) hHtml += `<th>Wk ${w}.${activeYear}</th>`;
+      hHtml += `</tr>`;
+      thead.innerHTML = hHtml;
+
+      let html = '';
+      let modelIdx = 0;
+
+      filteredData.forEach(m => {
+         if(!wkData[m.code]) return; 
+
+         let items = Object.keys(m.items);
+         let hasItems = items.length > 1;
+         let expandHtml = hasItems ? `<span class="expand-btn" onclick="toggleExpand(${modelIdx}, this)">[+]</span> ` : `<span style="display:inline-block; width:20px;"></span> `;
+
+         let mCfg = settingsMap[m.code] || {};
+         let subst = mCfg.SUBST || 'Low';
+         let modX = (mCfg.MOD_X !== undefined && mCfg.MOD_X !== null) ? mCfg.MOD_X : '';
+         
+         let b2bMetric = tdHistory[m.code][items[0]]._b2bPct || 0;
+         let mNameHtml = formatString(m.name.replace(/'/g, "\\'"), `openDnaModal('${m.code}', '${m.name.replace(/'/g, "\\'")}', '${m.classif}', '${subst}', ${b2bMetric})`, m._triageCount);
+
+         let configHtml = `
+            <div style="margin-bottom:4px;">${m.tagHtml}</div>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <select class="native-select" onchange="handleModelSettingChange('${m.code}', 'SUBST', this)">
+                <option value="Low" ${subst==='Low'?'selected':''}>Subst: Low</option>
+                <option value="Medium" ${subst==='Medium'?'selected':''}>Subst: Med</option>
+                <option value="High" ${subst==='High'?'selected':''}>Subst: High</option>
+              </select>
+              <input type="number" class="native-input" style="width:50px; padding:6px; font-size:0.75rem;" placeholder="X%" value="${modX}" onblur="handleModelSettingChange('${m.code}', 'MOD_X', this)">
+            </div>
+         `;
+
+         let modWkHtml = '';
+         for (let w = startWk; w <= endWk; w++) {
+            let wkStr = `${w}.${activeYear}`;
+            let modRealized = 0, modTrueDemand = 0;
+            let overridenFlag = false, capFlag = false, negFlag = false, ghostFlag = false, isCritical = false;
+
+            items.forEach(iCode => {
+               let realQty = wkData[m.code][iCode]?.[wkStr]?.total || 0;
+               let tdRes = tdHistory[m.code][iCode][wkStr] || { td: 0, flag: 'empty' };
+               
+               modRealized += realQty;
+               modTrueDemand += tdRes.td;
+               
+               if (tdRes.overriden) overridenFlag = true;
+               if (tdRes.flag === 'capL1' || tdRes.flag === 'capL2' || tdRes.flag === 'hardcapL1' || tdRes.flag === 'hardcapL2') capFlag = true;
+               if (tdRes.flag === 'negative') negFlag = true;
+               if (tdRes.flag === 'ghost') ghostFlag = true;
+               if (tdRes.triageReq) isCritical = true;
+            });
+
+            if (modRealized === 0 && modTrueDemand === 0 && !ghostFlag) {
+              modWkHtml += `<td class="cell-empty">-</td>`;
+            } else {
+              let cssClass = overridenFlag ? 'cell-overridden' : (isCritical ? 'cell-critical' : (negFlag ? 'cell-negative' : (ghostFlag ? 'cell-ghost' : '')));
+              let rawModShtg = shortageMap[m.code]?.[wkStr] || 0;
+              let modShtgDisplay = (rawModShtg * 100).toFixed(1) + '%';
+              
+              let capBadge = capFlag ? `<span class="cap-badge">(C)</span>` : '';
+              
+              let clickStr = hasItems ? `onclick="openCellModal('${m.code}', null, null, '${m.name.replace(/'/g, "\\'")}', '${wkStr}', ${modRealized}, ${rawModShtg}, true, true)"` 
+                                      : `onclick="openCellModal('${m.code}', '${items[0]}', '${items[0]}', '${m.items[items[0]].name.replace(/'/g, "\\'")}', '${wkStr}', ${modRealized}, ${shortageMap[items[0]]?.[wkStr] || rawModShtg}, true, false)"`;
+              
+              modWkHtml += `
+                <td class="data-cell ${cssClass}" ${clickStr}>
+                  ${capBadge}
+                  <span class="cell-main">${Math.round(modTrueDemand).toLocaleString()}</span>
+                  <span class="cell-sub">[R: ${Math.round(modRealized)} | ${modShtgDisplay}]</span>
+                </td>`;
+            }
+         }
+
+         html += `
+          <tr class="row-model">
+            <td>${expandHtml} ${mNameHtml}</td>
+            <td>${configHtml}</td>
+            ${modWkHtml}
+          </tr>`;
+
+         if (hasItems) {
+           items.forEach(iCode => {
+             let itemTriage = 0;
+             for (let w = startWk; w <= endWk; w++) {
+                let wkStr = `${w}.${activeYear}`;
+                if (tdHistory[m.code][iCode][wkStr]?.triageReq) itemTriage++;
+             }
+
+             let iNameHtml = formatString(m.items[iCode].name.replace(/'/g, "\\'"), `openDnaModal('${iCode}', '${m.items[iCode].name.replace(/'/g, "\\'")}', '${m.classif}', '${subst}', ${tdHistory[m.code][iCode]._b2bPct})`, itemTriage);
+             let itmWkHtml = '';
+             for (let w = startWk; w <= endWk; w++) {
+                let wkStr = `${w}.${activeYear}`;
+                let realQty = wkData[m.code][iCode]?.[wkStr]?.total || 0;
+                let shtg = shortageMap[iCode]?.[wkStr] || shortageMap[m.code]?.[wkStr] || 0;
+                let tdRes = tdHistory[m.code][iCode][wkStr] || { td: 0, flag: 'empty' };
+                
+                if (realQty === 0 && tdRes.td === 0 && tdRes.flag !== 'ghost') {
+                  itmWkHtml += `<td class="cell-empty">-</td>`;
+                } else {
+                  let cssClass = tdRes.overriden ? 'cell-overridden' : (tdRes.triageReq ? 'cell-critical' : (tdRes.flag === 'negative' ? 'cell-negative' : (tdRes.flag === 'ghost' ? 'cell-ghost' : '')));
+                  let capBadge = (tdRes.flag === 'capL1' || tdRes.flag === 'capL2' || tdRes.flag === 'hardcapL1' || tdRes.flag === 'hardcapL2') ? `<span class="cap-badge">(C)</span>` : '';
+                  
+                  let clickStr = `onclick="openCellModal('${m.code}', '${iCode}', '${iCode}', '${m.items[iCode].name.replace(/'/g, "\\'")}', '${wkStr}', ${realQty}, ${shtg}, false, false)"`;
+                  
+                  itmWkHtml += `
+                    <td class="data-cell ${cssClass}" ${clickStr}>
+                      ${capBadge}
+                      <span class="cell-main">${Math.round(tdRes.td).toLocaleString()}</span>
+                      <span class="cell-sub">[R: ${Math.round(realQty)} | ${(shtg*100).toFixed(0)}%]</span>
+                    </td>`;
+                }
+             }
+
+             html += `
+              <tr class="row-item child-of-${modelIdx}">
+                <td>↳ ${iNameHtml}</td>
+                <td></td>
+                ${itmWkHtml}
+              </tr>`;
+           });
+         }
+         modelIdx++;
+      });
+
+      if(html === '') html = `<tr><td colspan="55" class="loading-msg">No models found for this period.</td></tr>`;
+      tbody.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
