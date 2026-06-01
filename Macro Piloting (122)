@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg-color: #f3f4f6; --header-bg: #3043A6; --header-text: #f8fafc; --border-color: #e5e7eb; --row-alt: #fbfbfc; }
+    body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); margin: 0; padding: 20px; color: #333; }
+    
+    /* Navigation Bar Styles */
+    .app-nav { background: #1e293b; padding: 0 20px; display: flex; align-items: center; margin-bottom: 20px; border-radius: 8px; }
+    .nav-brand { color: white; font-weight: 700; font-size: 1.2rem; margin-right: 30px; }
+    .nav-links { display: flex; gap: 10px; }
+    .nav-btn { background: transparent; color: #cbd5e1; border: none; padding: 15px 20px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.95rem; }
+    .nav-btn:hover { color: white; background: #334155; }
+    .nav-btn.active { color: #38bdf8; border-bottom: 3px solid #38bdf8; }
+    
+    .btn { padding: 10px 18px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; color: white; margin-left: 10px; transition: 0.2s;}
+    .btn-sync { background-color: #059669; } .btn-sync:hover { background-color: #047857; } .btn-sync:disabled { background-color: #a7f3d0; cursor: not-allowed; }
+    
+    .table-wrapper { background-color: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; max-height: 50vh; position: relative; margin-bottom: 30px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    .loading-msg { text-align: center; padding: 50px; font-weight: bold; color: #64748b; }
+    
+    .piloting-grid th, .piloting-grid td { padding: 8px 12px; border: 1px solid #e2e8f0; text-align: right; font-size: 0.85rem; }
+    .piloting-grid th:first-child, .piloting-grid td:first-child { position: sticky; left: 0; z-index: 30; background: #f8fafc; text-align: left; font-weight: 600; min-width: 200px; border-right: 2px solid #cbd5e1; }
+    .piloting-grid th:first-child { z-index: 50; background: #1e293b; color: white; }
+    
+    .cell-realized { background-color: #f1f5f9; color: #64748b; cursor: not-allowed; vertical-align: middle; }
+    
+    .cell-forecast { background-color: #fff; cursor: text; transition: background 0.2s; vertical-align: middle; min-width: 60px; outline: none; }
+    .cell-forecast:hover { background-color: #f0f9ff; box-shadow: inset 0 0 0 1px #38bdf8; }
+    .cell-forecast:focus { background-color: #e0f2fe; box-shadow: inset 0 0 0 2px #0284c7; }
+    .cell-edited { color: #0284c7; font-weight: 700; background-color: #e0f2fe !important; }
+    .cell-forecast:empty:before { content: "-"; color: #cbd5e1; }
+
+    .row-overall td { background-color: #e2e8f0; font-weight: 700; border-top: 2px solid #94a3b8; border-bottom: 2px solid #94a3b8; }
+    .row-overall td.cell-realized { background-color: #e2e8f0; color: #1e293b; }
+    .row-overall td.cell-forecast { background-color: #e2e8f0; cursor: not-allowed; } 
+    
+    .native-select { padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: Inter; font-size: 0.95rem; cursor: pointer; outline: none; background-color: #fff; }
+    .native-select:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px #e0f2fe; }
+    #family-selector { min-width: 250px; }
+    #year-selector { min-width: 120px; }
+    
+    .section-title { margin: 0 0 10px 5px; color: #1e293b; font-weight: 700; font-size: 1.1rem; }
+  </style>
+</head>
+<body>
+
+  <div class="app-nav">
+    <div class="nav-brand">Sales & Forecast Universe</div>
+    <div class="nav-links">
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=Piloting'">Macro Piloting</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=ModelSummary'">Model Summary</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=CityStore'">City & Store</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=GridSize'">Grid Size</button>
+      <button class="nav-btn" onclick="window.top.location.href='{{APP_URL}}?page=ShortageCorrection'">Shortage Correction</button>
+    </div>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+    <div style="display:flex; align-items:center; gap: 15px;">
+      <label for="family-selector" style="font-weight:600; color: #1e293b;">Select Family:</label>
+      <select id="family-selector" class="native-select" onchange="renderGridForFamily()">
+        <option value="">Loading...</option>
+      </select>
+      
+      <label for="year-selector" style="font-weight:600; color: #1e293b; margin-left: 15px;">Year:</label>
+      <select id="year-selector" class="native-select" onchange="renderGridForFamily()">
+        <option value="">--</option>
+      </select>
+    </div>
+    
+    <div>
+      <span id="commit-status" style="margin-right: 15px; font-weight: 600; color: #64748b;">Awaiting Input</span>
+      <button class="btn btn-sync" id="btn-commit" onclick="commitForecast()">💾 Commit Piloting</button>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <table id="piloting-table" class="piloting-grid">
+      <thead id="piloting-head"></thead>
+      <tbody id="piloting-body">
+        <tr><td class="loading-msg">Fetching historical data, please wait...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="section-title">Portfolio Level Summation (All Families)</h3>
+  <div class="table-wrapper">
+    <table id="portfolio-table" class="piloting-grid">
+      <thead id="portfolio-head"></thead>
+      <tbody id="portfolio-body">
+        <tr><td class="loading-msg">Awaiting data...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    let allRecords = [];
+    let activeFamilyCache = []; 
+    let availableYears = [];
+    let editedCells = [];
+    let currentFamily = "";
+    
+    const TARGET_CHANNELS = ['External Marketplace', 'Internet', 'SALE TO CUSTOMERS', 'Sales with Others'];
+    const PILOTING_YEAR = 2026; 
+    const CURRENT_WEEK = 20; 
+
+    window.onload = function() {
+      google.script.run.withSuccessHandler(initPilotingData)
+        .withFailureHandler(err => { 
+          document.getElementById('piloting-body').innerHTML = `<tr><td style="color:red; font-weight:bold; text-align:center; padding:50px;">Backend Error: ${err.message}</td></tr>`; 
+        })
+        .getPilotingInitData();
+    };
+
+    function initPilotingData(dataStr) {
+      const parsed = JSON.parse(dataStr);
+      allRecords = parsed.records;
+      
+      if (!parsed.families || parsed.families.length === 0) {
+        document.getElementById('family-selector').innerHTML = '<option value="">No Data Found</option>';
+        document.getElementById('piloting-body').innerHTML = `<tr><td class="loading-msg">No historical data available. Check your sheet layout.</td></tr>`;
+        return;
+      }
+
+      // Extract Unique Years dynamically
+      let yearSet = new Set();
+      allRecords.forEach(r => {
+        Object.keys(r.w).forEach(key => {
+          let yr = parseInt(key.split('.')[1]);
+          if (!isNaN(yr)) yearSet.add(yr);
+        });
+      });
+      availableYears = Array.from(yearSet).sort((a,b) => a - b);
+      if (availableYears.length === 0) availableYears = [PILOTING_YEAR];
+
+      // Populate Year Dropdown
+      const yearSelector = document.getElementById('year-selector');
+      let yearHtml = '';
+      availableYears.forEach(y => {
+        yearHtml += `<option value="${y}" ${y === PILOTING_YEAR ? 'selected' : ''}>${y}</option>`;
+      });
+      yearSelector.innerHTML = yearHtml;
+
+      // Populate Family Dropdown
+      const familySelector = document.getElementById('family-selector');
+      let optionsHtml = '<option value="">-- Select a Family --</option>';
+      parsed.families.forEach(f => {
+        let safeF = String(f).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        optionsHtml += `<option value="${safeF}">${safeF}</option>`;
+      });
+      familySelector.innerHTML = optionsHtml;
+      
+      document.getElementById('piloting-body').innerHTML = `<tr><td class="loading-msg">Please select a Family to begin piloting.</td></tr>`;
+    }
+
+    // --- MAIN RENDERER (FAMILY GRID) ---
+    function renderGridForFamily() {
+      currentFamily = document.getElementById('family-selector').value;
+      const selectedYear = parseInt(document.getElementById('year-selector').value);
+      const prevYear = selectedYear - 1;
+      const prevYearExists = availableYears.includes(prevYear);
+
+      const thead = document.getElementById('piloting-head');
+      const tbody = document.getElementById('piloting-body');
+      
+      if(!currentFamily) {
+        thead.innerHTML = ''; tbody.innerHTML = '<tr><td class="loading-msg">Please select a Family.</td></tr>'; 
+        document.getElementById('portfolio-head').innerHTML = ''; 
+        document.getElementById('portfolio-body').innerHTML = '<tr><td class="loading-msg">Please select a Family.</td></tr>';
+        return;
+      }
+
+      activeFamilyCache = allRecords.filter(r => r.f === currentFamily);
+
+      // Render Dynamic Headers
+      let headerHtml = '<tr><th>Channel / Aggregation</th>';
+      for(let w = 1; w <= 53; w++) {
+        let isFutureActive = (selectedYear === PILOTING_YEAR && w > CURRENT_WEEK);
+        headerHtml += `<th style="${isFutureActive ? 'background-color:#f0f9ff; color:#0284c7;' : ''}">W${w}.${selectedYear}</th>`;
+      }
+      headerHtml += '</tr>';
+      thead.innerHTML = headerHtml;
+
+      tbody.innerHTML = '';
+      const rowsToRender = ['OVERALL', ...TARGET_CHANNELS];
+
+      rowsToRender.forEach(channel => {
+        const tr = document.createElement('tr');
+        if (channel === 'OVERALL') tr.className = 'row-overall';
+        
+        const th = document.createElement('td');
+        th.textContent = channel === 'OVERALL' ? 'OVERALL FAMILY' : channel; 
+        tr.appendChild(th);
+
+        for(let w = 1; w <= 53; w++) {
+          const td = document.createElement('td');
+          
+          let isEditable = (selectedYear === PILOTING_YEAR && w > CURRENT_WEEK && channel !== 'OVERALL');
+
+          if (isEditable) {
+            td.className = 'cell-forecast'; 
+            td.setAttribute('contenteditable', 'true'); 
+            td.dataset.channel = channel; 
+            td.dataset.week = w;
+            td.dataset.year = selectedYear;
+            td.addEventListener('blur', handleCellEdit);
+
+            let existingEdit = editedCells.find(c => c.channel === channel && parseInt(c.week) === w && parseInt(c.year) === selectedYear && c.family === currentFamily);
+            if(existingEdit && existingEdit.newValue !== '') {
+               td.textContent = existingEdit.newValue;
+               td.classList.add('cell-edited');
+            }
+
+          } else {
+            td.className = 'cell-realized';
+            if (selectedYear === PILOTING_YEAR && w > CURRENT_WEEK && channel === 'OVERALL') {
+              td.className = 'cell-forecast';
+              td.setAttribute('contenteditable', 'false');
+            }
+            
+            let actualCurrent = getHistoricalSum(channel, selectedYear, w);
+            let actualPrev = getHistoricalSum(channel, prevYear, w);
+            
+            if (actualCurrent > 0 || actualPrev > 0) {
+              let yoyHtml = "";
+              let color = channel === 'OVERALL' ? '#334155' : '#64748b';
+              
+              if (prevYearExists) {
+                if (actualPrev > 0) {
+                  let yoy = (((actualCurrent - actualPrev) / actualPrev) * 100);
+                  color = yoy >= 0 ? '#059669' : '#dc2626';
+                  yoyHtml = `<br><span style="font-size:0.75rem; color:${color}; font-weight:600;">${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%</span>`;
+                } else if (actualCurrent > 0) {
+                  color = '#059669';
+                  yoyHtml = `<br><span style="font-size:0.75rem; color:${color}; font-weight:600;">NEW</span>`;
+                }
+              }
+
+              td.innerHTML = `<span style="color:${color}">${Math.round(actualCurrent).toLocaleString()}</span>${yoyHtml}`;
+            } else {
+              td.textContent = '-';
+            }
+          }
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      });
+
+      // Call the Portfolio Renderer instantly
+      renderPortfolioTable(headerHtml, selectedYear, prevYearExists, prevYear);
+    }
+
+    // --- PORTFOLIO TABLE RENDERER ---
+    function renderPortfolioTable(headerHtml, selectedYear, prevYearExists, prevYear) {
+      document.getElementById('portfolio-head').innerHTML = headerHtml;
+      const tbody = document.getElementById('portfolio-body');
+      tbody.innerHTML = '';
+
+      const rowsToRender = ['OVERALL', ...TARGET_CHANNELS];
+
+      rowsToRender.forEach(channel => {
+        const tr = document.createElement('tr');
+        if (channel === 'OVERALL') tr.className = 'row-overall';
+        
+        const th = document.createElement('td');
+        th.textContent = channel === 'OVERALL' ? 'OVERALL PORTFOLIO' : channel; 
+        tr.appendChild(th);
+
+        for(let w = 1; w <= 53; w++) {
+          const td = document.createElement('td');
+          td.className = 'cell-realized'; // Portfolio is ALWAYS read-only
+          if (selectedYear === PILOTING_YEAR && w > CURRENT_WEEK) {
+            td.className = 'cell-forecast';
+            td.setAttribute('contenteditable', 'false');
+          }
+          
+          let actualCurrent = getPortfolioLiveSum(channel, selectedYear, w);
+          let actualPrev = getPortfolioLiveSum(channel, prevYear, w);
+          
+          if (actualCurrent > 0 || actualPrev > 0) {
+            let yoyHtml = "";
+            let color = channel === 'OVERALL' ? '#334155' : '#64748b';
+            
+            if (prevYearExists) {
+              if (actualPrev > 0) {
+                let yoy = (((actualCurrent - actualPrev) / actualPrev) * 100);
+                color = yoy >= 0 ? '#059669' : '#dc2626';
+                yoyHtml = `<br><span style="font-size:0.75rem; color:${color}; font-weight:600;">${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%</span>`;
+              } else if (actualCurrent > 0) {
+                color = '#059669';
+                yoyHtml = `<br><span style="font-size:0.75rem; color:${color}; font-weight:600;">NEW</span>`;
+              }
+            }
+            td.innerHTML = `<span style="color:${color}">${Math.round(actualCurrent).toLocaleString()}</span>${yoyHtml}`;
+          } else {
+            td.textContent = '-';
+          }
+          
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      });
+    }
+
+    // --- MATH ENGINES ---
+    function getHistoricalSum(channel, year, weekNum) {
+      let strictKey = `${weekNum}.${year}`; 
+      let sum = 0;
+      for (let i = 0; i < activeFamilyCache.length; i++) {
+        let row = activeFamilyCache[i];
+        if (channel === 'OVERALL' || row.c.toUpperCase() === channel.toUpperCase()) {
+          sum += (row.w[strictKey] || 0);
+        }
+      }
+      return sum;
+    }
+
+    function getPortfolioLiveSum(channel, year, weekNum) {
+      let strictKey = `${weekNum}.${year}`; 
+      let baseSum = 0;
+      
+      allRecords.forEach(row => {
+        if (channel === 'OVERALL' || row.c.toUpperCase() === channel.toUpperCase()) {
+          baseSum += (row.w[strictKey] || 0);
+        }
+      });
+
+      editedCells.forEach(edit => {
+        if (parseInt(edit.year) === year && parseInt(edit.week) === weekNum) {
+          if (channel === 'OVERALL' || edit.channel.toUpperCase() === channel.toUpperCase()) {
+            
+            let originalVal = 0;
+            let matchingRow = allRecords.find(r => r.f === edit.family && r.c === edit.channel);
+            if (matchingRow) {
+              originalVal = matchingRow.w[strictKey] || 0;
+            }
+            
+            let newVal = edit.newValue === '' ? originalVal : (parseFloat(edit.newValue) || 0);
+            baseSum += (newVal - originalVal);
+          }
+        }
+      });
+
+      return baseSum;
+    }
+
+    // --- EVENT LISTENERS & BACKEND COMMIT ---
+    function handleCellEdit(e) {
+      const td = e.target;
+      if (td.dataset.channel === 'OVERALL') {
+        alert("Please edit the individual channels below. The Overall row is an aggregate.");
+        td.textContent = '';
+        return;
+      }
+
+      const newVal = parseFloat(td.textContent.replace(/,/g, '').trim()) || '';
+      
+      if(newVal !== '') td.classList.add('cell-edited');
+      else td.classList.remove('cell-edited');
+      
+      document.getElementById('commit-status').textContent = 'Unsaved Changes*';
+      document.getElementById('commit-status').style.color = '#dc2626';
+      
+      let existingIdx = editedCells.findIndex(c => c.channel === td.dataset.channel && c.week === td.dataset.week && c.year === td.dataset.year && c.family === currentFamily);
+      if(existingIdx > -1) editedCells[existingIdx].newValue = newVal;
+      else editedCells.push({ family: currentFamily, channel: td.dataset.channel, week: td.dataset.week, year: td.dataset.year, newValue: newVal });
+
+      const selectedYear = parseInt(document.getElementById('year-selector').value);
+      const prevYear = selectedYear - 1;
+      const prevYearExists = availableYears.includes(prevYear);
+      renderPortfolioTable(document.getElementById('portfolio-head').innerHTML, selectedYear, prevYearExists, prevYear);
+    }
+
+    function commitForecast() {
+      if (editedCells.length === 0) return alert('No changes to commit.');
+      const btn = document.getElementById('btn-commit');
+      btn.disabled = true; btn.textContent = '⏳ Saving...';
+      
+      google.script.run.withSuccessHandler(res => {
+        btn.disabled = false; btn.textContent = '💾 Commit Piloting';
+        document.getElementById('commit-status').textContent = 'All Changes Saved';
+        document.getElementById('commit-status').style.color = '#059669';
+        document.querySelectorAll('.cell-edited').forEach(el => el.classList.remove('cell-edited'));
+        editedCells = []; 
+      }).withFailureHandler(err => {
+        btn.disabled = false; btn.textContent = '💾 Commit Piloting'; alert('Commit failed: ' + err.message);
+      }).commitPilotingData(JSON.stringify({ edits: editedCells }));
+    }
+  </script>
+</body>
+</html>
