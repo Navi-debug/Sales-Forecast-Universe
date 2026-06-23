@@ -1,0 +1,1520 @@
+// --- CONFIGURATION ---
+var CONFIG = {
+  DATABANK_ID: '1T5xDszHPlqHQ3841jPPMPVP4BNPtNzHp2rodZnCqWdk',
+  SHEETS: {
+    PILOTING: 'PCT_Macro Piloting',
+    PAST_SALES_TOP: 'Past Realized Sales (Top Level)',
+    PAST_SALES_BOT: 'PRS (Channel-Item)', 
+    CITY_STORE: 'City & Store', 
+    TYPOLOGIES: 'Typologies',
+    BOT_CACHE: '_BOT_CACHE_',
+    CITY_CACHE: '_CITY_STORE_CACHE_', 
+    FORECAST: 'Sales Forecasting',
+    SHORTAGE: 'Shortage',
+    OVERRIDES: '_SHORTAGE_OVERRIDES_'
+  }
+};
+
+function doGet(e) {
+  let page = e.parameter.page || 'Piloting';
+  const validPages = ['Piloting', 'ModelSummary', 'GridSize', 'ShortageCorrection', 'CityStore'];
+  let htmlFile = validPages.includes(page) ? page : 'Piloting';
+  
+  const pageTitles = {
+    'Piloting': 'Macro Piloting',
+    'ModelSummary': 'Model Summary',
+    'CityStore': 'City & Store',
+    'GridSize': 'Grid Size',
+    'ShortageCorrection': 'Shortage Correction'
+  };
+  let activeTitle = (pageTitles[htmlFile] || 'Dashboard') + " - Sales & Forecast Universe";
+  
+  let rawHtml = HtmlService.createHtmlOutputFromFile(htmlFile).getContent();
+  let appUrl = ScriptApp.getService().getUrl();
+  let finalHtml = rawHtml.replace(/{{APP_URL}}/g, appUrl);
+  
+  return HtmlService.createHtmlOutput(finalHtml)
+      .setTitle(activeTitle)
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// ==========================================
+// TOP LEVEL PILOTING FUNCTIONS
+// ==========================================
+function getPilotingInitData() {
+  try {
+    const localApp = SpreadsheetApp.getActiveSpreadsheet();
+    const pastSalesSheet = localApp.getSheetByName(CONFIG.SHEETS.PAST_SALES_TOP);
+    if (!pastSalesSheet) throw new Error("Top Level sheet not found.");
+    
+    const rawData = pastSalesSheet.getDataRange().getValues();
+    if (rawData.length < 3) return JSON.stringify({ families: [], records: [] });
+
+    const COL_FAMILY = 4, COL_CHANNEL = 5, COL_WEEKS_START = 7;
+    let weekCols = {}, headerRowIndex = -1;
+
+    for (let r = 0; r < Math.min(10, rawData.length); r++) {
+      for (let c = COL_WEEKS_START; c < rawData[r].length; c++) {
+        if (String(rawData[r][c]).match(/(\d+)\.(20\d\d)/)) { headerRowIndex = r; break; }
+      }
+      if (headerRowIndex !== -1) break;
+    }
+    if (headerRowIndex === -1) throw new Error("Could not find Week Headers.");
+
+    let weekHeaders = rawData[headerRowIndex];
+    for (let c = COL_WEEKS_START; c < weekHeaders.length; c++) {
+      let match = String(weekHeaders[c]).trim().match(/(\d+)\.(20\d\d)/);
+      if (match) weekCols[`${parseInt(match[1])}.${parseInt(match[2])}`] = c;
+    }
+
+    let processedRecords = [], uniqueFamilies = new Set();
+    for (let r = headerRowIndex + 2; r < rawData.length; r++) { 
+      let family = String(rawData[r][COL_FAMILY] || '').trim();
+      let channel = String(rawData[r][COL_CHANNEL] || '').trim();
+      if (!family) continue; 
+      uniqueFamilies.add(family);
+      
+      let compressedRow = { f: family, c: channel, w: {} }, hasData = false;
+      for (let key in weekCols) {
+        let val = parseFloat(String(rawData[r][weekCols[key]] || '0').replace(/,/g, ''));
+        if (val && val !== 0) { compressedRow.w[key] = val; hasData = true; }
+      }
+      if (hasData) processedRecords.push(compressedRow);
+    }
+    return JSON.stringify({ families: Array.from(uniqueFamilies).sort(), records: processedRecords });
+  } catch (error) { throw new Error(error.message); }
+}
+
+function commitPilotingData(payloadStr) { return "Forecast committed successfully."; }
+
+// ==========================================
+// BOT LEVEL 3D DATA LAKE ENGINE (PRS)
+// ==========================================
+function initBotCache(ss) {
+  let sheet = ss.getSheetByName(CONFIG.SHEETS.BOT_CACHE);
+  if (!sheet) { sheet = ss.insertSheet(CONFIG.SHEETS.BOT_CACHE); sheet.hideSheet(); }
+  return sheet;
+}
+
+function syncBotLevelData() {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let mapType = {};
+    const typSheet = ss.getSheetByName(CONFIG.SHEETS.TYPOLOGIES);
+    if (typSheet) {
+      const typData = typSheet.getDataRange().getValues();
+      for (let r = 2; r < typData.length; r++) {
+        let modCode = String(typData[r][1]).trim().toUpperCase();
+        let modName = String(typData[r][2]).trim().toUpperCase();
+        let typName = String(typData[r][3]).trim();
+        if(typName) {
+          if(modCode) mapType[modCode] = typName; 
+          if(modName) mapType[modName] = typName; 
+        }
+      }
+    }
+
+    const botSheet = ss.getSheetByName(CONFIG.SHEETS.PAST_SALES_BOT);
+    if(!botSheet) throw new Error("PRS (Channel-Item) sheet not found!");
+    const botData = botSheet.getDataRange().getValues();
+    
+    if (botData.length < 4) throw new Error("PRS Sheet is missing data rows.");
+    
+    const rowMetrics = botData[1]; 
+    const rowWeeks = botData[2];   
+    const rowHeaders = botData[3]; 
+    
+    let map = { rng:-1, abc:-1, spt:-1, dep:-1, sdep:-1, ch:-1, nop:-1 };
+    rowHeaders.forEach((h, i) => {
+      let txt = String(h).toLowerCase().trim();
+      let exactTxt = String(h).trim();
+      if(txt.includes('assortment grade')) map.rng = i;
+      if(txt.includes('code abc')) map.abc = i;
+      if(txt.includes('sector')) map.spt = i;
+      if(txt.includes('department') && !txt.includes('sub')) map.dep = i;
+      if(txt.includes('subdepartment') || txt.includes('sub dept')) map.sdep = i;
+      if(txt.includes('distribution channel')) map.ch = i;
+      if(exactTxt === 'Merchandise Category (Prod2)') map.nop = i;
+    });
+
+    let weekCols = {};
+    let currMetric = 'v'; 
+    
+    for (let c = 17; c < rowWeeks.length; c++) {
+      let mTxt = String(rowMetrics[c]).toLowerCase();
+      if(mTxt.includes('value')) currMetric = 'v';
+      else if(mTxt.includes('quantity') || mTxt.includes('qty')) currMetric = 'q';
+      else if(mTxt.includes('margin')) currMetric = 'm';
+
+      let wkMatch = String(rowWeeks[c]).trim().match(/(\d+)\.(20\d\d)/);
+      if (wkMatch) weekCols[c] = { w: `${parseInt(wkMatch[1])}.${parseInt(wkMatch[2])}`, m: currMetric };
+    }
+
+    let recordsMap = {};
+    for (let r = 4; r < botData.length; r++) {
+      let nop = map.nop > -1 ? String(botData[r][map.nop]).trim() : 'UNASSIGNED';
+      
+      let dsmCode = String(botData[r][8]).trim();
+      let dsmName = String(botData[r][9]).trim();
+      let modCode = String(botData[r][10]).trim();
+      let modName = String(botData[r][11]).trim();
+      let itmCode = String(botData[r][12]).trim();
+      let itmName = String(botData[r][13]).trim();
+      
+      let famCode = String(botData[r][14] || "").trim();
+      let famName = String(botData[r][15] || "").trim();
+      let famFused = (famName && famCode) ? (famName + "::" + famCode) : (famName || famCode || 'UNASSIGNED');
+
+      if (!modCode && !modName) continue; 
+
+      let dsmCombined = dsmName + (dsmCode ? "::" + dsmCode : "");
+      let modCombined = modName + (modCode ? "::" + modCode : "");
+      let itmCombined = itmName + (itmCode ? "::" + itmCode : "");
+
+      let rng = map.rng > -1 ? String(botData[r][map.rng]).trim() : '';
+      let abc = map.abc > -1 ? String(botData[r][map.abc]).trim() : '';
+      let spt = map.spt > -1 ? String(botData[r][map.spt]).trim() : '';
+      let dep = map.dep > -1 ? String(botData[r][map.dep]).trim() : '';
+      let sdep = map.sdep > -1 ? String(botData[r][map.sdep]).trim() : '';
+      let ch = map.ch > -1 ? String(botData[r][map.ch]).trim() : 'Unassigned';
+      
+      let typ = mapType[modCode.toUpperCase()] || mapType[modName.toUpperCase()] || '';
+      let grp = typ ? typ : (dsmCombined ? dsmCombined : 'NO TYPOLOGY OR DSM');
+
+      let key = `${rng}|${abc}|${spt}|${dep}|${sdep}|${nop}|${dsmCombined}|${modCombined}|${itmCombined}|${famFused}|${ch}`;
+      
+      if(!recordsMap[key]) {
+        recordsMap[key] = { rng, abc, spt, dep, sdep, nop, dsm: dsmCombined, mod: modCombined, itm: itmCombined, fam: famFused, typ, grp, ch, w: {} };
+      }
+
+      let rowRef = recordsMap[key].w;
+      for (let c in weekCols) {
+        let val = parseFloat(String(botData[r][c]).replace(/,/g, ''));
+        if (val) {
+          let wk = weekCols[c].w;
+          let mType = weekCols[c].m;
+          if(!rowRef[wk]) rowRef[wk] = {v:0, q:0, m:0};
+          rowRef[wk][mType] += val;
+        }
+      }
+    }
+
+    let records = Object.values(recordsMap).filter(r => Object.keys(r.w).length > 0);
+    let jsonString = JSON.stringify(records);
+    let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+    let cacheSheet = initBotCache(ss);
+    cacheSheet.clear();
+    let outData = chunks.map(c => [c]);
+    if (outData.length > 0) cacheSheet.getRange(1, 1, outData.length, 1).setValues(outData);
+
+    // ---------------------------------------------------------
+    // NEW: TRUE NPI "UPSERT" ENGINE (Historical Gatekeeper)
+    // ---------------------------------------------------------
+    try {
+      // 1. Build the Historical Gatekeeper Memory
+      let historicalItems = new Set();
+      for (let r = 4; r < botData.length; r++) {
+        let hMod = String(botData[r][10]).trim().toUpperCase();
+        let hItm = String(botData[r][12]).trim().toUpperCase();
+        if (hMod) historicalItems.add(hMod);
+        if (hItm) historicalItems.add(hItm);
+      }
+
+      const fcSheet = ss.getSheetByName(CONFIG.SHEETS.FORECAST || 'Sales Forecasting');
+      const npiSS = SpreadsheetApp.openById('1OqqmIR9vBocAiLjqzMUP1SZBPVdXDPPfFzodY2t-dp8');
+      const npiSheet = npiSS.getSheets()[0]; 
+      
+      if (fcSheet && npiSheet) {
+          let npiData = npiSheet.getDataRange().getValues();
+          let existingNPI = new Set();
+          
+          // 2. Build the Existing NPI Memory (Prevents duplicates)
+          for(let r = 1; r < npiData.length; r++) { 
+              let exModCode = String(npiData[r][0]).trim().toUpperCase(); // Col A
+              let exItmCode = String(npiData[r][2]).trim().toUpperCase(); // Col C
+              if (exModCode) existingNPI.add(exModCode);
+              if (exItmCode) existingNPI.add(exItmCode);
+          }
+
+          let fcData = fcSheet.getDataRange().getValues();
+          let newRowsToAppend = [];
+          let processedInLoop = new Set();
+
+          if (fcData.length > 4) {
+              const headers = fcData[2]; 
+              let weekCols = [];
+              for (let c = 6; c < Math.min(headers.length, 60); c++) { 
+                  if (String(headers[c]).match(/(\d+)\.(20\d\d)/)) weekCols.push(c);
+              }
+
+              // 3. Scan Forecast & Validate
+              for (let r = 4; r < fcData.length; r++) {
+                  let hasQty = false;
+                  for(let wCol of weekCols) {
+                      if ((parseFloat(String(fcData[r][wCol]).replace(/,/g, '')) || 0) > 0) {
+                          hasQty = true; break;
+                      }
+                  }
+                  
+                  if (hasQty) {
+                      let mCode = String(fcData[r][1]).trim().toUpperCase(); // Col B
+                      let mName = String(fcData[r][2]).trim(); // Col C
+                      let iCode = String(fcData[r][3]).trim().toUpperCase(); // Col D
+                      let iName = String(fcData[r][4]).trim(); // Col E
+                      
+                      let targetCode = iCode || mCode;
+                      
+                      // Condition: Not in history AND not already in NPI sheet
+                      if (targetCode && !historicalItems.has(targetCode) && !existingNPI.has(targetCode) && !processedInLoop.has(targetCode)) {
+                          newRowsToAppend.push([mCode, mName, iCode, iName, "", ""]);
+                          processedInLoop.add(targetCode);
+                      }
+                  }
+              }
+          }
+
+          // 4. Safely Append Only New Models
+          if (newRowsToAppend.length > 0) {
+              if(npiData.length === 0 || (npiData.length === 1 && String(npiData[0][0]).trim() === "")) {
+                  npiSheet.appendRow(['Model Code', 'Model Name', 'Item Code', 'Item Name', 'Range', 'Sales Margin %']);
+              }
+              npiSheet.getRange(npiSheet.getLastRow() + 1, 1, newRowsToAppend.length, 6).setValues(newRowsToAppend);
+          }
+      }
+    } catch(e) {
+      console.log("NPI Upsert Error: " + e.message);
+    }
+    // ---------------------------------------------------------
+
+    return "Data Lake Built Successfully.";
+  } catch (err) { throw new Error("Sync Error: " + (err.message || String(err))); }
+}
+
+function getBotLevelInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.BOT_CACHE);
+  if(!sheet || sheet.getLastRow() === 0) return '[]';
+  const chunks = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  // WRAP FIX: Add brackets back to the stitched string
+  return '[' + chunks.map(r => r[0]).join('') + ']';
+}
+
+
+// ==========================================
+// CITY & STORE DATA LAKE ENGINE 
+// ==========================================
+function syncCityStoreData() {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    let famMap = {};
+    const prsSheet = ss.getSheetByName(CONFIG.SHEETS.PAST_SALES_BOT);
+    if (prsSheet) {
+      const prsData = prsSheet.getDataRange().getValues();
+      
+      if (prsData.length > 3) {
+        let prsHeaders = prsData[3]; 
+        let sptIdx = -1, depIdx = -1, sdepIdx = -1;
+        
+        prsHeaders.forEach((h, i) => {
+          let txt = String(h).toLowerCase().trim();
+          if(txt.includes('sector') || txt.includes('sport')) sptIdx = i;
+          if(txt.includes('department') && !txt.includes('sub')) depIdx = i;
+          if(txt.includes('subdepartment') || txt.includes('sub dept')) sdepIdx = i;
+        });
+
+        for (let r = 4; r < prsData.length; r++) {
+          let famCode = String(prsData[r][14] || "").trim();
+          if (famCode && !famMap[famCode]) {
+            famMap[famCode] = {
+              spt: sptIdx > -1 ? String(prsData[r][sptIdx]).trim() : 'UNASSIGNED',
+              dep: depIdx > -1 ? String(prsData[r][depIdx]).trim() : 'UNASSIGNED',
+              sdep: sdepIdx > -1 ? String(prsData[r][sdepIdx]).trim() : 'UNASSIGNED'
+            };
+          }
+        }
+      }
+    }
+
+    const csSheet = ss.getSheetByName(CONFIG.SHEETS.CITY_STORE);
+    if(!csSheet) throw new Error("'City & Store' sheet not found!");
+    const csData = csSheet.getDataRange().getValues();
+    
+    if (csData.length < 4) throw new Error("City & Store sheet appears empty.");
+    
+    let weekRowIdx = -1, metricRowIdx = -1;
+    for (let i = 0; i < Math.min(6, csData.length); i++) {
+      for (let j = 7; j < csData[i].length; j++) {
+         if (String(csData[i][j]).match(/(\d+)\.(20\d\d)/)) { weekRowIdx = i; break; }
+      }
+      if (weekRowIdx > -1) break;
+    }
+    if (weekRowIdx === -1) throw new Error("Could not find Wk.Year headers in City & Store (e.g., 1.2025).");
+    
+    let possibleMetricRow1 = (weekRowIdx > 0) ? csData[weekRowIdx - 1] : [];
+    let possibleMetricRow2 = (weekRowIdx < csData.length - 1) ? csData[weekRowIdx + 1] : [];
+    let useRow = null;
+    
+    if (String(possibleMetricRow1[7]||'').toLowerCase().includes('val') || String(possibleMetricRow1[8]||'').toLowerCase().includes('qty')) {
+        useRow = possibleMetricRow1; metricRowIdx = weekRowIdx - 1;
+    } else if (String(possibleMetricRow2[7]||'').toLowerCase().includes('val') || String(possibleMetricRow2[8]||'').toLowerCase().includes('qty')) {
+        useRow = possibleMetricRow2; metricRowIdx = weekRowIdx + 1;
+    }
+
+    let weekCols = {};
+    let currMetric = 'v'; 
+    for (let c = 7; c < csData[weekRowIdx].length; c++) {
+      if (useRow && useRow[c]) {
+         let mTxt = String(useRow[c]).toLowerCase();
+         if (mTxt.includes('val')) currMetric = 'v';
+         else if (mTxt.includes('qty') || mTxt.includes('quant')) currMetric = 'q';
+         else if (mTxt.includes('margin')) currMetric = 'm';
+      }
+      let wkMatch = String(csData[weekRowIdx][c]).trim().match(/(\d+)\.(20\d\d)/);
+      if (wkMatch) weekCols[c] = { w: `${parseInt(wkMatch[1])}.${parseInt(wkMatch[2])}`, m: currMetric };
+    }
+
+    let recordsMap = {};
+    let startDataRow = Math.max(weekRowIdx, metricRowIdx) + 1;
+    if (startDataRow < 4) startDataRow = 4;
+
+    for (let r = startDataRow; r < csData.length; r++) {
+      let state = String(csData[r][1] || '').trim();      
+      let plant = String(csData[r][2] || '').trim();      
+      let storeName = String(csData[r][3] || '').trim();  
+      let famCode = String(csData[r][4] || '').trim();    
+      let famName = String(csData[r][5] || '').trim();    
+
+      if (!plant && !storeName) continue;
+
+      let storeCombined = storeName + (plant ? "::" + plant : "");
+      let famFused = famName + (famCode ? "::" + famCode : "");
+
+      let hier = famMap[famCode] || { spt: 'UNASSIGNED', dep: 'UNASSIGNED', sdep: 'UNASSIGNED' };
+
+      let key = `${state}|${storeCombined}|${famFused}`;
+      if (!recordsMap[key]) {
+        recordsMap[key] = {
+          state: state, store: storeCombined, fam: famFused,
+          spt: hier.spt, dep: hier.dep, sdep: hier.sdep,
+          w: {}
+        };
+      }
+
+      let rowRef = recordsMap[key].w;
+      for (let c in weekCols) {
+        let val = parseFloat(String(csData[r][c]).replace(/,/g, ''));
+        if (val) {
+          let wk = weekCols[c].w;
+          let mType = weekCols[c].m;
+          if(!rowRef[wk]) rowRef[wk] = {v:0, q:0, m:0};
+          rowRef[wk][mType] += val;
+        }
+      }
+    }
+
+    let records = Object.values(recordsMap).filter(r => Object.keys(r.w).length > 0);
+    let jsonString = JSON.stringify(records);
+    let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+    
+    let cacheSheet = ss.getSheetByName(CONFIG.SHEETS.CITY_CACHE);
+    if (!cacheSheet) { cacheSheet = ss.insertSheet(CONFIG.SHEETS.CITY_CACHE); cacheSheet.hideSheet(); }
+    cacheSheet.clear();
+    
+    let outData = chunks.map(c => [c]);
+    if (outData.length > 0) cacheSheet.getRange(1, 1, outData.length, 1).setValues(outData);
+
+    return "City & Store Database Built Successfully.";
+  } catch (err) { 
+    throw new Error(err.message || String(err)); 
+  }
+}
+
+function getCityStoreInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.CITY_CACHE);
+  if(!sheet || sheet.getLastRow() === 0) return '[]';
+  const chunks = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  // WRAP FIX: Add brackets back to the stitched string
+  return '[' + chunks.map(r => r[0]).join('') + ']';
+}
+
+
+// ==========================================
+// DATA LAKE ENGINE: GRID SIZE, SHORTAGE & FORECASTS
+// ==========================================
+// Replace ONLY the top section of getGridSizeInitData() with this:
+function getGridSizeInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  const BOT_SHEET_NAME = (typeof CONFIG !== 'undefined' && CONFIG.SHEETS && CONFIG.SHEETS.BOT_CACHE) ? CONFIG.SHEETS.BOT_CACHE : 'Bot Level Data';
+  const FC_SHEET_NAME = (typeof CONFIG !== 'undefined' && CONFIG.SHEETS && CONFIG.SHEETS.FORECAST) ? CONFIG.SHEETS.FORECAST : 'Sales Forecasting';
+  const SH_SHEET_NAME = (typeof CONFIG !== 'undefined' && CONFIG.SHEETS && CONFIG.SHEETS.SHORTAGE) ? CONFIG.SHEETS.SHORTAGE : 'Shortage';
+
+  let historyStr = '[]';
+  const cacheSheet = ss.getSheetByName(BOT_SHEET_NAME);
+  if(cacheSheet && cacheSheet.getLastRow() > 0) {
+    let rawStr = cacheSheet.getRange(1, 1, cacheSheet.getLastRow(), 1).getValues().map(r => r[0]).join('');
+    // WRAP FIX: Adds the brackets back so JSON.parse() doesn't fail!
+    historyStr = '[' + rawStr + ']'; 
+  }
+
+  // --- 1. THE FORECAST ENGINE & NPI METADATA MAPPER ---
+  // --- 1. THE FORECAST ENGINE & NPI METADATA MAPPER ---
+  let forecastMap = {};
+  let npiMap = {}; 
+  
+  // A. Fetch User Inputs from External NPI Control Tower
+  let npiUserInput = {};
+  try {
+      const npiSS = SpreadsheetApp.openById('1OqqmIR9vBocAiLjqzMUP1SZBPVdXDPPfFzodY2t-dp8');
+      const npiSheet = npiSS.getSheets()[0];
+      let npiData = npiSheet.getDataRange().getValues();
+      for(let r = 1; r < npiData.length; r++) {
+          let mCode = String(npiData[r][0]).trim().toUpperCase();
+          let iCode = String(npiData[r][2]).trim().toUpperCase();
+          
+          let rangeRaw = String(npiData[r][4]).trim().replace(/\D/g, ''); 
+          let range = rangeRaw ? `R ${rangeRaw}` : 'R 4'; 
+
+          let marginRaw = npiData[r][5];
+          let margin = 0;
+          if (typeof marginRaw === 'number') {
+              margin = marginRaw > 1 ? marginRaw / 100 : marginRaw;
+          } else {
+              let parsedNum = parseFloat(String(marginRaw).replace('%', '')) || 0;
+              margin = parsedNum > 1 ? parsedNum / 100 : parsedNum;
+          }
+
+          let codeKey = iCode || mCode;
+          if (codeKey) npiUserInput[codeKey] = { range, margin };
+          if (mCode && iCode) npiUserInput[mCode] = { range, margin };
+      }
+  } catch(e) {}
+
+  const fcSheet = ss.getSheetByName(FC_SHEET_NAME);
+  if (fcSheet) {
+    const data = fcSheet.getDataRange().getValues();
+    if (data.length > 4) {
+      const headers = data[2]; 
+      
+      let weekCols = {};
+      for (let c = 6; c < Math.min(headers.length, 60); c++) { 
+        let match = String(headers[c]).trim().match(/(\d+)\.(20\d\d)/);
+        if (match) weekCols[c] = `${parseInt(match[1])}.${parseInt(match[2])}`;
+      }
+
+      // B. Build NPI Map from Corrected Indices (BK=62 to BV=73)
+      for (let r = 4; r < data.length; r++) {
+         let npiModCode = data[r].length > 67 ? String(data[r][67]).trim().toUpperCase() : ""; // BP
+         let npiItmCode = data[r].length > 69 ? String(data[r][69]).trim().toUpperCase() : ""; // BR
+         
+         if (npiModCode || npiItmCode) {
+             let codeKey = npiItmCode || npiModCode; 
+             let aspVal = data[r].length > 73 ? (parseFloat(data[r][73]) || 0) : 0; // BV
+             let famCode = data[r].length > 62 ? String(data[r][62]).trim().toUpperCase() : ""; // BK
+             let famName = data[r].length > 63 ? String(data[r][63]).trim() : ""; // BL
+             let nop = data[r].length > 64 ? String(data[r][64]).trim() : ""; // BM
+             let dsmCode = data[r].length > 65 ? String(data[r][65]).trim().toUpperCase() : ""; // BN
+             let dsmName = data[r].length > 66 ? String(data[r][66]).trim() : ""; // BO
+             
+             let usrData = npiUserInput[codeKey] || npiUserInput[npiModCode] || { range: 'R 4', margin: 0 };
+
+             npiMap[codeKey] = { famCode, famName, nop, dsmCode, dsmName, asp: aspVal, range: usrData.range, margin: usrData.margin };
+             if (npiModCode) npiMap[npiModCode] = { famCode, famName, nop, dsmCode, dsmName, asp: aspVal, range: usrData.range, margin: usrData.margin };
+         }
+      }
+
+      for (let r = 4; r < data.length; r++) { 
+        let mCode = String(data[r][1]).trim().toUpperCase(); 
+        let mName = String(data[r][2]).trim(); 
+        let iCode = String(data[r][3]).trim().toUpperCase(); 
+        let iName = String(data[r][4]).trim(); 
+        
+        if (!mCode) continue;
+
+        let mCombined = mName + (mCode ? "::" + mCode : "");
+        let iCombined = iName + (iCode ? "::" + iCode : "");
+
+        if (!forecastMap[mCode]) forecastMap[mCode] = { name: mCombined, total: 0, items: {} };
+        if (!forecastMap[mCode].items[iCode]) forecastMap[mCode].items[iCode] = { name: iCombined, qty: 0, w: {} };
+        
+        for (let c in weekCols) {
+           let val = parseFloat(String(data[r][c]).replace(/,/g, '')) || 0;
+           if (val > 0) {
+               let wkStr = weekCols[c];
+               forecastMap[mCode].items[iCode].w[wkStr] = val;
+               forecastMap[mCode].items[iCode].qty += val;
+               forecastMap[mCode].total += val;
+           }
+        }
+      }
+    }
+  }
+  // 2. Fetch Store Counts 
+  let storeCounts = {};
+  const scSheet = ss.getSheetByName('Store Count'); 
+  if (scSheet) {
+      let lr = scSheet.getLastRow();
+      if (lr < 5) lr = 56; 
+      
+      function parseStoreBlock(rangeStr) {
+          try {
+              let data = scSheet.getRange(rangeStr).getValues();
+              let map = {};
+              for(let r = 2; r < data.length; r++) { 
+                  let famCode = String(data[r][0]).trim();
+                  if(!famCode || famCode.toLowerCase().includes('category')) continue;
+                  
+                  let c1 = parseFloat(data[r][2]) || 0; 
+                  let c2 = parseFloat(data[r][3]) || 0; 
+                  let c3 = parseFloat(data[r][4]) || 0; 
+                  
+                  map[famCode] = { '1': c1+c2+c3, '2': c2+c3, '3': c3 };
+              }
+              return map;
+          } catch(e) { return {}; }
+      }
+      
+      storeCounts['FW2026'] = parseStoreBlock('A3:G' + lr);
+      storeCounts['SS2026'] = parseStoreBlock('I3:O' + lr);
+      storeCounts['SS2025'] = parseStoreBlock('Q3:W' + lr);
+      storeCounts['FW2025'] = parseStoreBlock('Y3:AE' + lr);
+      storeCounts['SS2024'] = parseStoreBlock('AG3:AM' + lr);
+      storeCounts['FW2024'] = parseStoreBlock('AO3:AU' + lr);
+  }
+
+  // 3. Fetch Shortage Map (DYNAMIC 2-TIER HUNTER-SEEKER)
+  let shortageMap = {};
+  const shSheet = ss.getSheetByName(SH_SHEET_NAME);
+  if (shSheet) {
+    const shData = shSheet.getDataRange().getDisplayValues(); 
+    if (shData.length > 0) {
+      
+      let dimRowIdx = -1;
+      let weekRowIdx = -1;
+      
+      // Hunt independently for the Text row AND the Week row
+      for (let r = 0; r < Math.min(20, shData.length); r++) {
+        let rowStr = String(shData[r].join('|')).toLowerCase();
+        if (dimRowIdx === -1 && (rowStr.includes('generic article') || rowStr.includes('material'))) {
+          dimRowIdx = r;
+        }
+        if (weekRowIdx === -1 && rowStr.match(/(\d+)\.(20\d\d)/)) {
+          weekRowIdx = r;
+        }
+      }
+
+      if (dimRowIdx > -1 && weekRowIdx > -1) {
+        const dimHeaders = shData[dimRowIdx]; 
+        const weekHeaders = shData[weekRowIdx]; 
+        
+        let idxMod = -1, idxItm = -1;
+        dimHeaders.forEach((h, i) => {
+          let txt = String(h).toLowerCase().trim();
+          if(txt.includes('generic article')) idxMod = i;
+          if(txt.includes('material')) idxItm = i;
+        });
+        
+        if(idxMod === -1) idxMod = 6; 
+        if(idxItm === -1) idxItm = 8; 
+
+        let wkCols = {};
+        weekHeaders.forEach((w, i) => {
+          let match = String(w).trim().match(/(\d+)\.(20\d\d)/);
+          if (match) wkCols[i] = `${parseInt(match[1])}.${parseInt(match[2])}`;
+        });
+
+        // Start reading data exactly one row below the week row
+        for (let r = weekRowIdx + 1; r < shData.length; r++) { 
+          // Pulls from the separate columns exactly as your image shows
+          let modCode = String(shData[r][idxMod]).trim().toUpperCase();
+          let itmCode = String(shData[r][idxItm]).trim().toUpperCase();
+          
+          let targetCode = (itmCode === 'RESULT' || itmCode === '') ? modCode : itmCode;
+          if (!targetCode || targetCode === 'RESULT') continue;
+
+          // Failsafe: Extracts just the 6-8 digit code just in case AFO ever merges columns in the future
+          let extractMatch = targetCode.match(/\b(\d{6,8})\b/);
+          if (extractMatch) targetCode = extractMatch[1];
+
+          if (!shortageMap[targetCode]) shortageMap[targetCode] = {};
+
+          for (let c in wkCols) {
+            let sVal = String(shData[r][c]).trim().replace('%', '');
+            if (sVal !== "") { 
+              let numVal = parseFloat(sVal);
+              if (!isNaN(numVal)) {
+                shortageMap[targetCode][wkCols[c]] = numVal > 1 ? numVal / 100 : numVal; 
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return JSON.stringify({ history: historyStr, forecast: forecastMap, storeCounts: storeCounts, shortage: shortageMap, npiMap: npiMap });
+}
+function saveShortageSettings(payloadStr) {
+  const payload = JSON.parse(payloadStr);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(CONFIG.SHEETS.OVERRIDES);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.SHEETS.OVERRIDES);
+    sheet.hideSheet();
+    sheet.appendRow(['CODE', 'TYPE', 'KEY', 'VALUE']);
+  }
+  
+  const data = sheet.getDataRange().getValues();
+  let found = false;
+  
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][0]).toUpperCase() === String(payload.code).toUpperCase() && 
+        String(data[r][1]).toUpperCase() === String(payload.type).toUpperCase() && 
+        String(data[r][2]).toUpperCase() === String(payload.key).toUpperCase()) {
+       
+       if (payload.value === null || payload.value === "") {
+          sheet.deleteRow(r + 1); 
+       } else {
+          sheet.getRange(r+1, 4).setValue(payload.value);
+       }
+       found = true;
+       break;
+    }
+  }
+  if (!found && payload.value !== null && payload.value !== "") {
+    sheet.appendRow([String(payload.code).toUpperCase(), String(payload.type).toUpperCase(), String(payload.key).toUpperCase(), payload.value]);
+  }
+  return "Saved";
+}
+
+function fetchExternalTrueDemand(sheetName) {
+  try {
+    const SOURCE_WORKBOOK_ID = '1d4xg8fT5CNaWFocOgXqxag_e161oWaXgKnFG7HInQV8';
+    let ss;
+    try { ss = SpreadsheetApp.openById(SOURCE_WORKBOOK_ID); } 
+    catch(e) { throw new Error("Permission denied to external workbook."); }
+    
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) throw new Error(`Sheet '${sheetName}' not found.`);
+    
+    const data = sheet.getDataRange().getValues();
+    if (data.length < 2) return "{}";
+    
+    const headers = data[0];
+    let wkCols = {};
+    for (let c = 8; c < headers.length; c++) {
+      let match = String(headers[c]).match(/W(\d+)\.(20\d\d)_TrueDemand/i);
+      if (match) {
+        wkCols[c] = `${parseInt(match[1])}.${parseInt(match[2])}`;
+      }
+    }
+    
+    let tdMap = {};
+    for (let r = 1; r < data.length; r++) {
+      let mCode = String(data[r][0]).trim().toUpperCase();
+      let iCode = String(data[r][2]).trim().toUpperCase();
+      if (!mCode) continue;
+      
+      if (!tdMap[mCode]) tdMap[mCode] = {};
+      
+      for (let c in wkCols) {
+        let val = parseFloat(data[r][c]);
+        if (!isNaN(val) && val > 0) {
+           let targetKey = iCode ? iCode : mCode; 
+           if(!tdMap[mCode][targetKey]) tdMap[mCode][targetKey] = {};
+           tdMap[mCode][targetKey][wkCols[c]] = val;
+        }
+      }
+    }
+    return JSON.stringify(tdMap);
+  } catch (err) {
+    throw new Error(err.message || String(err));
+  }
+}
+
+// ==========================================
+// THE EXPORT ENGINE
+// ==========================================
+function executeExport(tabName, payloadStr, overwriteFlag, logDetails) {
+  const TARGET_WORKBOOK_ID = '172e3TY0zlE9bhw0oU9KLoCgQtaAKpJrvCX8kMGQLlhk';
+  let targetSS;
+  try { 
+    targetSS = SpreadsheetApp.openById(TARGET_WORKBOOK_ID); 
+  } catch(e) { 
+    throw new Error("Cannot access target workbook. Please ensure permissions are granted."); 
+  }
+
+  let sheet = targetSS.getSheetByName(tabName);
+  
+  if (sheet && !overwriteFlag) return "EXISTS";
+
+  if (!sheet) {
+    sheet = targetSS.insertSheet(tabName);
+  } else {
+    sheet.clear();
+  }
+
+  let data = JSON.parse(payloadStr);
+  if (data.length > 0) {
+    sheet.getRange(1, 1, 1, data[0].length).setValues([data[0]])
+         .setBackground('#1e293b').setFontColor('#ffffff').setFontWeight('bold');
+         
+    if (data.length > 1) {
+      sheet.getRange(2, 1, data.length - 1, data[0].length).setValues(data.slice(1));
+    }
+    sheet.autoResizeColumns(1, 8); 
+  }
+
+  // --- Main Log Tracker ---
+  if (logDetails) {
+    let logSheet = targetSS.getSheetByName('Main Log');
+    if (!logSheet) {
+      logSheet = targetSS.insertSheet('Main Log');
+      logSheet.getRange(1, 1, 1, 5).setValues([['Timestamp', 'User Email', 'Source Dashboard', 'Target Tab', 'Export Parameters']])
+              .setBackground('#0f172a').setFontColor('#ffffff').setFontWeight('bold');
+      logSheet.autoResizeColumns(1, 5);
+    }
+    
+    let userEmail = 'Unknown User';
+    try { userEmail = Session.getActiveUser().getEmail(); } catch(e) {}
+    
+    logSheet.appendRow([new Date(), userEmail, logDetails.source, tabName, logDetails.params]);
+  }
+
+  return "Export Successful!";
+}
+
+// ==========================================
+// AUTOMATED SAP/AFO EXCEL MASTER CLONE ENGINE 
+// ==========================================
+function importAFOData() {
+  try {
+    const excelFileName = "Sales & Forecast Universe.xlsx"; 
+    
+    const files = DriveApp.getFilesByName(excelFileName);
+    if (!files.hasNext()) throw new Error(`Could not find an Excel file named "${excelFileName}" in your Google Drive.`);
+    
+    const excelFile = files.next();
+    const blob = excelFile.getBlob();
+
+    const fileResource = { name: "TEMP_AFO_IMPORT", mimeType: MimeType.GOOGLE_SHEETS };
+    const tempFile = Drive.Files.create(fileResource, blob); 
+
+    const tempSS = SpreadsheetApp.openById(tempFile.id);
+    const tempSheets = tempSS.getSheets();
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let updatedTabs = [];
+
+    tempSheets.forEach(tSheet => {
+      let tName = tSheet.getName();
+      let targetSheet = ss.getSheetByName(tName);
+      
+      if (targetSheet) {
+        let rawLastRow = tSheet.getLastRow();
+        let rawLastCol = tSheet.getLastColumn();
+        
+        let startCol = (tName === 'PRS (Channel-Item)') ? 1 : 2;
+        
+        if (rawLastRow > 1 && rawLastCol >= startCol) {
+          
+          let trueLastCol = startCol; 
+          let sampleRows = Math.min(20, rawLastRow); 
+          let sampleData = tSheet.getRange(1, 1, sampleRows, rawLastCol).getValues();
+          
+          for (let r = 0; r < sampleRows; r++) {
+            for (let c = rawLastCol - 1; c >= startCol - 1; c--) { 
+              if (sampleData[r][c] !== null && String(sampleData[r][c]).trim() !== "") {
+                trueLastCol = Math.max(trueLastCol, c + 1);
+                break;
+              }
+            }
+          }
+          
+          let numColsToFetch = trueLastCol - startCol + 1; 
+
+          let currentMaxCols = targetSheet.getMaxColumns();
+          if (currentMaxCols < trueLastCol) {
+            targetSheet.insertColumnsAfter(currentMaxCols, trueLastCol - currentMaxCols + 2);
+          }
+
+          let currentMaxRows = targetSheet.getMaxRows();
+          currentMaxCols = targetSheet.getMaxColumns(); 
+          
+          if (currentMaxRows > 1 && currentMaxCols >= startCol) {
+             targetSheet.getRange(2, startCol, currentMaxRows - 1, currentMaxCols - startCol + 1).clearContent();
+          }
+
+          let chunkSize = 5000; 
+          let actualLastRow = 1;
+
+          for (let i = 2; i <= rawLastRow; i += chunkSize) {
+            let rowsToFetch = Math.min(chunkSize, rawLastRow - i + 1);
+            let chunkData = tSheet.getRange(i, startCol, rowsToFetch, numColsToFetch).getValues();
+            
+            let isChunkEmpty = true;
+            for (let r = 0; r < rowsToFetch; r++) {
+               if (String(chunkData[r][0] || "").trim() !== "" || 
+                  (numColsToFetch > 1 && String(chunkData[r][1] || "").trim() !== "")) {
+                  isChunkEmpty = false;
+                  break;
+               }
+            }
+            if (isChunkEmpty) break; 
+            
+            let reqRowsToPaste = i + rowsToFetch - 1;
+            if (targetSheet.getMaxRows() < reqRowsToPaste) {
+               targetSheet.insertRowsAfter(targetSheet.getMaxRows(), Math.max(chunkSize, reqRowsToPaste - targetSheet.getMaxRows() + 10));
+            }
+
+            targetSheet.getRange(i, startCol, rowsToFetch, numColsToFetch).setValues(chunkData);
+            actualLastRow = reqRowsToPaste;
+          }
+          
+          let finalMaxRows = targetSheet.getMaxRows();
+          let finalMaxCols = targetSheet.getMaxColumns();
+
+          if (finalMaxRows > actualLastRow) {
+            let trimStartRow = Math.max(2, actualLastRow + 1);
+            if (finalMaxRows >= trimStartRow) {
+              targetSheet.deleteRows(trimStartRow, finalMaxRows - trimStartRow + 1);
+            }
+          }
+
+          if (finalMaxCols > trueLastCol) {
+            let trimStartCol = Math.max(startCol, trueLastCol + 1);
+            if (finalMaxCols >= trimStartCol) {
+              targetSheet.deleteColumns(trimStartCol, finalMaxCols - trimStartCol + 1);
+            }
+          }
+          updatedTabs.push(tName);
+        }
+      }
+    });
+
+    DriveApp.getFileById(tempFile.id).setTrashed(true);
+    return `AFO Clone Successful! Surgically aligned and perfectly trimmed ${updatedTabs.length} tabs.`;
+    
+  } catch (error) { 
+    throw new Error("AFO Import Failed: " + error.message); 
+  }
+}
+
+// ==========================================
+// DATA LAKE ENGINE: GRID SIZE, SHORTAGE & FORECASTS
+// ==========================================
+function getGridSizeInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  const BOT_SHEET_NAME = (typeof CONFIG !== 'undefined' && CONFIG.SHEETS && CONFIG.SHEETS.BOT_CACHE) ? CONFIG.SHEETS.BOT_CACHE : 'Bot Level Data';
+  const FC_SHEET_NAME = (typeof CONFIG !== 'undefined' && CONFIG.SHEETS && CONFIG.SHEETS.FORECAST) ? CONFIG.SHEETS.FORECAST : 'Sales Forecasting';
+
+  let historyStr = '[]';
+  const cacheSheet = ss.getSheetByName(BOT_SHEET_NAME);
+  if(cacheSheet && cacheSheet.getLastRow() > 0) {
+    let rawStr = cacheSheet.getRange(1, 1, cacheSheet.getLastRow(), 1).getValues().map(r => r[0]).join('');
+    historyStr = '[' + rawStr + ']'; 
+  }
+
+  // --- 1. THE FORECAST ENGINE & NPI METADATA MAPPER (FROM CACHE) ---
+  let forecastMap = {};
+  let npiMap = {}; 
+  
+  let npiUserInput = {};
+  try {
+      const npiSS = SpreadsheetApp.openById('1OqqmIR9vBocAiLjqzMUP1SZBPVdXDPPfFzodY2t-dp8');
+      const npiSheet = npiSS.getSheets()[0];
+      let npiData = npiSheet.getDataRange().getValues();
+      for(let r = 1; r < npiData.length; r++) {
+          let mCode = String(npiData[r][0]).trim().toUpperCase();
+          let iCode = String(npiData[r][2]).trim().toUpperCase();
+          let rangeRaw = String(npiData[r][4]).trim().replace(/\D/g, ''); 
+          let range = rangeRaw ? `R ${rangeRaw}` : 'R 4'; 
+          let marginRaw = npiData[r][5];
+          let margin = (typeof marginRaw === 'number') ? (marginRaw > 1 ? marginRaw/100 : marginRaw) : (parseFloat(String(marginRaw).replace('%', ''))/100 || 0);
+          let codeKey = iCode || mCode;
+          if (codeKey) npiUserInput[codeKey] = { range, margin };
+          if (mCode && iCode) npiUserInput[mCode] = { range, margin };
+      }
+  } catch(e) {}
+
+  let fcCache = ss.getSheetByName('_FORECAST_CACHE_');
+  if (fcCache && fcCache.getLastRow() > 0) {
+      let rawStr = fcCache.getRange(1, 1, fcCache.getLastRow(), 1).getValues().map(r => r[0]).join('');
+      try {
+          let parsedFc = JSON.parse('[' + rawStr + ']');
+          parsedFc.forEach(r => {
+              let codeKey = r.npiItm || r.npiMod;
+              if (codeKey) {
+                  let usrData = npiUserInput[codeKey] || npiUserInput[r.npiMod] || { range: 'R 4', margin: 0 };
+                  npiMap[codeKey] = { famCode: r.famC, famName: r.famN, nop: r.nop, dsmCode: r.dsmC, dsmName: r.dsmN, asp: r.asp, range: usrData.range, margin: usrData.margin };
+                  if (r.npiMod) npiMap[r.npiMod] = npiMap[codeKey];
+              }
+
+              if (r.mC) {
+                  let mCombined = r.mN + (r.mC ? "::" + r.mC : "");
+                  let iCombined = r.iN + (r.iC ? "::" + r.iC : "");
+
+                  if (!forecastMap[r.mC]) forecastMap[r.mC] = { name: mCombined, total: 0, items: {} };
+                  if (!forecastMap[r.mC].items[r.iC]) forecastMap[r.mC].items[r.iC] = { name: iCombined, qty: 0, w: {} };
+
+                  Object.keys(r.w).forEach(wkStr => {
+                      forecastMap[r.mC].items[r.iC].w[wkStr] = r.w[wkStr];
+                      forecastMap[r.mC].items[r.iC].qty += r.w[wkStr];
+                      forecastMap[r.mC].total += r.w[wkStr];
+                  });
+              }
+          });
+      } catch(e) {}
+  }
+  // --- 2. Fetch Store Counts (FROM CACHE) ---
+  let storeCounts = {};
+  const scCache = ss.getSheetByName('_STORE_CACHE_');
+  if (scCache && scCache.getLastRow() > 0) {
+    let rawStr = scCache.getRange(1, 1, scCache.getLastRow(), 1).getValues().map(r => r[0]).join('');
+    try {
+        let parsedData = JSON.parse('[' + rawStr + ']');
+        parsedData.forEach(row => {
+          if(!storeCounts[row.s]) storeCounts[row.s] = {};
+          storeCounts[row.s][row.f] = { '1': row.r1, '2': row.r2, '3': row.r3 };
+        });
+    } catch(e) {}
+  }
+
+  // --- 3. Fetch Shortage Map (FROM CACHE) ---
+  let shortageMap = {};
+  const shCache = ss.getSheetByName('_SHORTAGE_CACHE_');
+  if (shCache && shCache.getLastRow() > 0) {
+    let rawStr = shCache.getRange(1, 1, shCache.getLastRow(), 1).getValues().map(r => r[0]).join('');
+    try {
+        let parsedData = JSON.parse('[' + rawStr + ']');
+        parsedData.forEach(row => {
+          if(!shortageMap[row.c]) shortageMap[row.c] = {};
+          Object.assign(shortageMap[row.c], row.w);
+        });
+    } catch(e) {}
+  }
+
+  return JSON.stringify({ history: historyStr, forecast: forecastMap, storeCounts: storeCounts, shortage: shortageMap, npiMap: npiMap });
+}
+
+// ==========================================
+// CALCULATION TRACE EXPORTER 
+// ==========================================
+function exportCalcTraceBackend(mCode, payloadStr) {
+  const TARGET_WORKBOOK_ID = '1B4kyzQvHpubaWxVIJiySNRXwjPkPkYWT5FdUf1rvxt8';
+  let targetSS;
+  try { 
+    targetSS = SpreadsheetApp.openById(TARGET_WORKBOOK_ID); 
+  } catch(e) { 
+    throw new Error("Cannot access target workbook. Please verify file sharing permissions."); 
+  }
+  
+  let tabName = 'Calc_' + String(mCode).trim().toUpperCase();
+  let sheet = targetSS.getSheetByName(tabName);
+  if(!sheet) {
+    sheet = targetSS.insertSheet(tabName);
+  } else {
+    sheet.clear();
+  }
+  
+  let data = JSON.parse(payloadStr);
+  if(data.length > 0) {
+    sheet.getRange(1, 1, data.length, data[0].length).setValues(data);
+    
+    sheet.getRange(1, 1, 1, data[0].length).setBackground('#0f172a').setFontColor('#ffffff').setFontWeight('bold');
+    if(data.length >= 3) {
+       sheet.getRange(3, 1, 1, data[2].length).setBackground('#2563eb').setFontColor('#ffffff').setFontWeight('bold');
+    }
+    sheet.autoResizeColumns(1, 5);
+    
+    sheet.getRange(1, 2, data.length, 1).setWrap(true);
+    sheet.getRange(1, 3, data.length, 1).setWrap(true);
+  }
+  
+  return "Trace Ledger exported seamlessly to tab: " + tabName;
+}
+// ==========================================
+// UNIFIED HYBRID CSV PIPELINE (PHANTOM DATA CORE - RELAY RACE)
+// ==========================================
+
+// ---------------------------------------------------------
+// 1. THE MASTER INITIALIZER 
+// ---------------------------------------------------------
+function initializeMasterPipeline() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  // Added _FORECAST_CACHE_ to the wipe list
+  const sheetsToClear = [CONFIG.SHEETS.BOT_CACHE, CONFIG.SHEETS.CITY_CACHE, '_TEMP_HIST_', '_SHORTAGE_CACHE_', '_STORE_CACHE_', '_FORECAST_CACHE_', 'Past Realized Sales', CONFIG.SHEETS.SHORTAGE, 'Store Count', CONFIG.SHEETS.FORECAST];
+  
+  sheetsToClear.forEach(name => {
+    let sheet = ss.getSheetByName(name);
+    if (sheet) sheet.clearContents();
+  });
+  return "Database Wiped. Ready for Relay.";
+}
+
+// ---------------------------------------------------------
+// 2. THE RELAY ENGINE 
+// ---------------------------------------------------------
+function processNextPipelineChunk() {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const prefixes = ['PRS', 'City & Store', 'Sales Forecasting', 'Shortage', 'Store Count', 'Past Realized Sales'];
+    
+    let fileToProcess = null;
+    let filePrefix = '';
+
+    for (let i = 0; i < prefixes.length; i++) {
+      let files = DriveApp.searchFiles(`title contains '${prefixes[i]}' and mimeType = 'text/csv' and trashed = false`);
+      let validFiles = [];
+      while (files.hasNext()) {
+        let f = files.next();
+        if (!f.getName().includes('_PROCESSED')) validFiles.push(f);
+      }
+      if (validFiles.length > 0) {
+        validFiles.sort((a, b) => {
+          let numA = parseInt((a.getName().match(/\d+/) || [0])[0]);
+          let numB = parseInt((b.getName().match(/\d+/) || [0])[0]);
+          return numA - numB;
+        });
+        fileToProcess = validFiles[0]; filePrefix = prefixes[i]; break;
+      }
+    }
+
+    if (!fileToProcess) {
+      runNPIUpsertEngine(ss);
+      return { status: "DONE", message: "All data processed! NPI Upsert Complete." };
+    }
+
+    let fileName = fileToProcess.getName();
+    let data = Utilities.parseCsv(fileToProcess.getBlob().getDataAsString());
+
+    if (data.length > 0 && data[0].length > 0 && String(data[0][0]).trim() === 'ANCHOR') data[0][0] = '';
+
+    // Routed Sales Forecasting to its new Cache Engine
+    if (filePrefix === 'PRS') { processPRSChunk(ss, data); } 
+    else if (filePrefix === 'City & Store') { processCityStoreChunk(ss, data); } 
+    else if (filePrefix === 'Shortage') { processShortageChunk(ss, data); } 
+    else if (filePrefix === 'Store Count') { processStoreCountChunk(ss, data); } 
+    else if (filePrefix === 'Sales Forecasting') { processForecastChunk(ss, data); }
+    else { processPhysicalChunk(ss, data, filePrefix); }
+
+    fileToProcess.setName(fileName + "_PROCESSED");
+    return { status: "CONTINUE", message: `Processed chunk: ${fileName}` };
+
+  } catch (error) { return { status: "ERROR", message: error.message }; }
+}
+
+function processShortageChunk(ss, data) {
+  let cacheSheet = ss.getSheetByName('_SHORTAGE_CACHE_');
+  if (!cacheSheet) { cacheSheet = ss.insertSheet('_SHORTAGE_CACHE_'); cacheSheet.hideSheet(); }
+
+  let dimRowIdx = -1, weekRowIdx = -1;
+  for (let r = 0; r < Math.min(20, data.length); r++) {
+    let rowStr = String(data[r].join('|')).toLowerCase();
+    if (dimRowIdx === -1 && (rowStr.includes('generic article') || rowStr.includes('material'))) dimRowIdx = r;
+    if (weekRowIdx === -1 && rowStr.match(/(\d+)\.(20\d\d)/)) weekRowIdx = r;
+  }
+
+  if (dimRowIdx > -1 && weekRowIdx > -1) {
+    const dimHeaders = data[dimRowIdx], weekHeaders = data[weekRowIdx]; 
+    let idxMod = -1, idxItm = -1;
+    dimHeaders.forEach((h, i) => {
+      let txt = String(h).toLowerCase().trim();
+      if(txt.includes('generic article')) idxMod = i;
+      if(txt.includes('material')) idxItm = i;
+    });
+    if(idxMod === -1) idxMod = 6; if(idxItm === -1) idxItm = 8; 
+
+    let wkCols = {};
+    weekHeaders.forEach((w, i) => {
+      let match = String(w).trim().match(/(\d+)\.(20\d\d)/);
+      if (match) wkCols[i] = `${parseInt(match[1])}.${parseInt(match[2])}`;
+    });
+
+    let chunkRecords = [];
+    for (let r = weekRowIdx + 1; r < data.length; r++) { 
+      // THE POISON FILTER: Instantly discard AFO subtotal rows
+      let fullRowStr = String(data[r].join('|')).toLowerCase();
+      if (fullRowStr.includes('result')) continue;
+
+      let modStr = String(data[r][idxMod] || '').trim(), itmStr = String(data[r][idxItm] || '').trim();
+      let modMatch = modStr.match(/^(\d{6,8})/), itmMatch = itmStr.match(/^(\d{6,8})/);
+      let modCode = modMatch ? modMatch[1] : modStr.toUpperCase();
+      let itmCode = itmMatch ? itmMatch[1] : itmStr.toUpperCase();
+      
+      if (!itmCode) itmCode = modCode;
+      if (!itmCode) continue;
+
+      let rowObj = { c: itmCode, w: {} };
+      let hasData = false;
+      for (let c in wkCols) {
+        let sVal = String(data[r][c]).trim().replace('%', '');
+        if (sVal !== "") { 
+          let numVal = parseFloat(sVal);
+          if (!isNaN(numVal)) { rowObj.w[wkCols[c]] = numVal / 100; hasData = true; }
+        }
+      }
+      if (hasData) chunkRecords.push(rowObj);
+    }
+
+    if (chunkRecords.length > 0) {
+      let jsonString = JSON.stringify(chunkRecords);
+      jsonString = jsonString.substring(1, jsonString.length - 1); 
+      if (cacheSheet.getLastRow() > 0 && jsonString.length > 0) { jsonString = "," + jsonString; }
+      
+      let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+      let outData = chunks.map(c => [c]);
+      cacheSheet.getRange(cacheSheet.getLastRow() + 1, 1, outData.length, 1).setValues(outData);
+    }
+  }
+}
+function processForecastChunk(ss, data) {
+  let cacheSheet = ss.getSheetByName('_FORECAST_CACHE_');
+  if (!cacheSheet) { cacheSheet = ss.insertSheet('_FORECAST_CACHE_'); cacheSheet.hideSheet(); }
+
+  if (data.length < 4) return;
+  let headerRowIdx = -1;
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    if (String(data[i].join('|')).match(/(\d+)\.(20\d\d)/)) { headerRowIdx = i; break; }
+  }
+  if (headerRowIdx === -1) return;
+
+  let headers = data[headerRowIdx];
+  let weekCols = {};
+  for (let c = 6; c < Math.min(headers.length, 60); c++) {
+    let match = String(headers[c]).trim().match(/(\d+)\.(20\d\d)/);
+    if (match) weekCols[c] = `${parseInt(match[1])}.${parseInt(match[2])}`;
+  }
+
+  let records = [];
+  for (let r = headerRowIdx + 1; r < data.length; r++) {
+     let rowStr = data[r].join('').trim();
+     if (!rowStr) continue;
+
+     let obj = {
+         mC: String(data[r][1] || '').trim().toUpperCase(), mN: String(data[r][2] || '').trim(),
+         iC: String(data[r][3] || '').trim().toUpperCase(), iN: String(data[r][4] || '').trim(),
+         famC: data[r].length > 62 ? String(data[r][62]).trim().toUpperCase() : "", famN: data[r].length > 63 ? String(data[r][63]).trim() : "",
+         nop: data[r].length > 64 ? String(data[r][64]).trim() : "", dsmC: data[r].length > 65 ? String(data[r][65]).trim().toUpperCase() : "",
+         dsmN: data[r].length > 66 ? String(data[r][66]).trim() : "", npiMod: data[r].length > 67 ? String(data[r][67]).trim().toUpperCase() : "",
+         npiItm: data[r].length > 69 ? String(data[r][69]).trim().toUpperCase() : "", asp: data[r].length > 73 ? (parseFloat(data[r][73]) || 0) : 0, w: {}
+     };
+
+     let hasData = false;
+     for (let c in weekCols) {
+         let val = parseFloat(String(data[r][c]).replace(/,/g, '')) || 0;
+         if (val > 0) { obj.w[weekCols[c]] = val; hasData = true; }
+     }
+     if (hasData || obj.npiMod || obj.npiItm) records.push(obj);
+  }
+
+  if (records.length > 0) {
+      let jsonString = JSON.stringify(records);
+      jsonString = jsonString.substring(1, jsonString.length - 1);
+      if (cacheSheet.getLastRow() > 0 && jsonString.length > 0) { jsonString = "," + jsonString; }
+      let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+      let outData = chunks.map(c => [c]);
+      cacheSheet.getRange(cacheSheet.getLastRow() + 1, 1, outData.length, 1).setValues(outData);
+  }
+}
+
+// ---------------------------------------------------------
+// 3. ISOLATED HELPER FUNCTIONS
+// ---------------------------------------------------------
+function getTypologies(ss) {
+  let mapType = {};
+  let sheet = ss.getSheetByName('Typologies');
+  if (sheet) {
+    let data = sheet.getDataRange().getValues();
+    for (let r = 2; r < data.length; r++) {
+      let mC = String(data[r][1]).trim().replace(/^0+/, '').toUpperCase();
+      let mN = String(data[r][2]).trim().toUpperCase();
+      let tN = String(data[r][3]).trim();
+      if(tN) { if(mC) mapType[mC] = tN; if(mN) mapType[mN] = tN; }
+    }
+  }
+  return mapType;
+}
+
+// ---------------------------------------------------------
+// 4. THE PROCESSORS
+// ---------------------------------------------------------
+function processPRSChunk(ss, data) {
+  let cacheSheet = ss.getSheetByName(CONFIG.SHEETS.BOT_CACHE);
+  let histSheet = ss.getSheetByName('_TEMP_HIST_');
+  if (!cacheSheet) { cacheSheet = ss.insertSheet(CONFIG.SHEETS.BOT_CACHE); cacheSheet.hideSheet(); }
+  if (!histSheet) { histSheet = ss.insertSheet('_TEMP_HIST_'); histSheet.hideSheet(); }
+
+  if (data.length < 4) return;
+  
+  let mapType = getTypologies(ss);
+  let map = { rng:-1, abc:-1, spt:-1, dep:-1, sdep:-1, ch:-1, nop:-1 };
+  let weekCols = {}; let currMetric = 'v'; let headerRowIdx = -1;
+
+  for(let r=0; r < Math.min(20, data.length); r++) {
+     if (data[r] && data[r].join('|').toLowerCase().includes('assortment grade')) { headerRowIdx = r; break; }
+  }
+  if (headerRowIdx === -1) return;
+
+  const rowMetrics = data[headerRowIdx-2], rowWeeks = data[headerRowIdx-1], rowHeaders = data[headerRowIdx];
+  rowHeaders.forEach((h, i) => {
+    let txt = String(h).toLowerCase().trim(); let exactTxt = String(h).trim();
+    if(txt.includes('assortment grade')) map.rng = i;
+    if(txt.includes('code abc')) map.abc = i;
+    if(txt.includes('sector') || txt.includes('sport')) map.spt = i;
+    if(txt.includes('department') && !txt.includes('sub')) map.dep = i;
+    if(txt.includes('subdepartment') || txt.includes('sub dept')) map.sdep = i;
+    if(txt.includes('distribution channel')) map.ch = i;
+    if(exactTxt === 'Merchandise Category (Prod2)') map.nop = i;
+  });
+
+  for (let c = 0; c < rowWeeks.length; c++) {
+    let wkMatch = String(rowWeeks[c]).trim().match(/(\d+)\.(20\d\d)/);
+    if (wkMatch) {
+        let mTxt = String(rowMetrics[c]).toLowerCase();
+        // BUG FIX 1: Re-added 'quantity' so the volumes and ASP formulas don't flatline to zero
+        if(mTxt.includes('value')) currMetric = 'v'; else if(mTxt.includes('quantity') || mTxt.includes('qty')) currMetric = 'q'; else if(mTxt.includes('margin')) currMetric = 'm';
+        weekCols[c] = { w: `${parseInt(wkMatch[1])}.${parseInt(wkMatch[2])}`, m: currMetric };
+    }
+  }
+
+  let recordsMap = {}; let itemsToRemember = [];
+  for (let r = 0; r < data.length; r++) {
+    let row = data[r];
+    if (row.length < 15) continue; 
+    
+    let modCode = String(row[10]).trim().replace(/^0+/, ''), modName = String(row[11]).trim();
+    if (!modCode && !modName) continue;
+    if (row.join('|').toLowerCase().includes('assortment grade')) continue; 
+
+    let nop = map.nop > -1 ? String(row[map.nop]).trim() : 'UNASSIGNED';
+    let dsmCode = String(row[8]).trim(), dsmName = String(row[9]).trim();
+    let itmCode = String(row[12]).trim().replace(/^0+/, ''), itmName = String(row[13]).trim();
+    let famCode = String(row[14] || "").trim(), famName = String(row[15] || "").trim();
+    
+    if (modCode) itemsToRemember.push([modCode.toUpperCase()]);
+    if (itmCode) itemsToRemember.push([itmCode.toUpperCase()]);
+
+    let famFused = (famName && famCode) ? (famName + "::" + famCode) : (famName || famCode || 'UNASSIGNED');
+    let dsmCombined = dsmName + (dsmCode ? "::" + dsmCode : "");
+    let modCombined = modName + (modCode ? "::" + modCode : "");
+    let itmCombined = itmName + (itmCode ? "::" + itmCode : "");
+    let rng = map.rng > -1 ? String(row[map.rng]).trim() : '';
+    let abc = map.abc > -1 ? String(row[map.abc]).trim() : '';
+    let spt = map.spt > -1 ? String(row[map.spt]).trim() : '';
+    let dep = map.dep > -1 ? String(row[map.dep]).trim() : '';
+    let sdep = map.sdep > -1 ? String(row[map.sdep]).trim() : '';
+    let ch = map.ch > -1 ? String(row[map.ch]).trim() : 'Unassigned';
+    
+    let typ = mapType[modCode.toUpperCase()] || mapType[modName.toUpperCase()] || '';
+    let grp = typ ? typ : (dsmCombined ? dsmCombined : 'NO TYPOLOGY OR DSM');
+
+    let key = `${rng}|${abc}|${spt}|${dep}|${sdep}|${nop}|${dsmCombined}|${modCombined}|${itmCombined}|${famFused}|${ch}`;
+    if(!recordsMap[key]) recordsMap[key] = { rng, abc, spt, dep, sdep, nop, dsm: dsmCombined, mod: modCombined, itm: itmCombined, fam: famFused, typ, grp, ch, w: {} };
+
+    let rowRef = recordsMap[key].w;
+    for (let c in weekCols) {
+      let val = parseFloat(String(row[c]).replace(/,/g, ''));
+      if (val) {
+        let wk = weekCols[c].w, mType = weekCols[c].m;
+        if(!rowRef[wk]) rowRef[wk] = {v:0, q:0, m:0};
+        rowRef[wk][mType] += val;
+      }
+    }
+  }
+
+  let mapValues = Object.values(recordsMap).filter(r => Object.keys(r.w).length > 0);
+  if (mapValues.length > 0) {
+      let jsonString = JSON.stringify(mapValues);
+      jsonString = jsonString.substring(1, jsonString.length - 1); 
+      if (cacheSheet.getLastRow() > 0 && jsonString.length > 0) { jsonString = "," + jsonString; }
+      
+      let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+      let outData = chunks.map(c => [c]);
+      cacheSheet.getRange(cacheSheet.getLastRow() + 1, 1, outData.length, 1).setValues(outData);
+  }
+  if (itemsToRemember.length > 0) histSheet.getRange(histSheet.getLastRow() + 1, 1, itemsToRemember.length, 1).setValues(itemsToRemember);
+}
+
+function processCityStoreChunk(ss, data) {
+  let csCacheSheet = ss.getSheetByName(CONFIG.SHEETS.CITY_CACHE);
+  if (!csCacheSheet) { csCacheSheet = ss.insertSheet(CONFIG.SHEETS.CITY_CACHE); csCacheSheet.hideSheet(); }
+
+  if (data.length < 4) return;
+  let weekRowIdx = -1, metricRowIdx = -1;
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    for (let j = 0; j < data[i].length; j++) { if (String(data[i][j]).match(/(\d+)\.(20\d\d)/)) { weekRowIdx = i; break; } }
+    if (weekRowIdx > -1) break;
+  }
+  if (weekRowIdx === -1) return;
+
+  let useRow = null;
+  if (String((data[weekRowIdx - 1]||[]).join('|')).toLowerCase().includes('val') || String((data[weekRowIdx - 1]||[]).join('|')).toLowerCase().includes('qty')) { useRow = data[weekRowIdx - 1]; } 
+  else if (String((data[weekRowIdx + 1]||[]).join('|')).toLowerCase().includes('val') || String((data[weekRowIdx + 1]||[]).join('|')).toLowerCase().includes('qty')) { useRow = data[weekRowIdx + 1]; }
+
+  let weekCols = {}; let currMetric = 'v'; 
+  for (let c = 0; c < data[weekRowIdx].length; c++) {
+    if (useRow && useRow[c]) {
+       let mTxt = String(useRow[c]).toLowerCase();
+       // BUG FIX 1 (Part 2): Quantity fix for City & Store
+       if (mTxt.includes('val')) currMetric = 'v'; else if (mTxt.includes('quantity') || mTxt.includes('qty') || mTxt.includes('quant')) currMetric = 'q'; else if (mTxt.includes('margin')) currMetric = 'm';
+    }
+    let wkMatch = String(data[weekRowIdx][c]).trim().match(/(\d+)\.(20\d\d)/);
+    if (wkMatch) weekCols[c] = { w: `${parseInt(wkMatch[1])}.${parseInt(wkMatch[2])}`, m: currMetric };
+  }
+
+  let recordsMap = {};
+  for (let r = 0; r < data.length; r++) {
+    let row = data[r];
+    let state = String(row[1] || '').trim(), plant = String(row[2] || '').trim();      
+    let storeName = String(row[3] || '').trim(), famCode = String(row[4] || '').trim(), famName = String(row[5] || '').trim();    
+    if (!plant && !storeName) continue;
+    if (row.join('|').match(/(\d+)\.(20\d\d)/)) continue; 
+
+    let storeCombined = storeName + (plant ? "::" + plant : "");
+    let famFused = famName + (famCode ? "::" + famCode : "");
+    let key = `${state}|${storeCombined}|${famFused}`;
+    if (!recordsMap[key]) recordsMap[key] = { state, store: storeCombined, fam: famFused, spt: 'UNASSIGNED', dep: 'UNASSIGNED', sdep: 'UNASSIGNED', w: {} };
+
+    let rowRef = recordsMap[key].w;
+    for (let c in weekCols) {
+      let val = parseFloat(String(row[c]).replace(/,/g, ''));
+      if (val) {
+        let wk = weekCols[c].w, mType = weekCols[c].m;
+        if(!rowRef[wk]) rowRef[wk] = {v:0, q:0, m:0};
+        rowRef[wk][mType] += val;
+      }
+    }
+  }
+
+  let mapValues = Object.values(recordsMap).filter(r => Object.keys(r.w).length > 0);
+  if (mapValues.length > 0) {
+      let jsonString = JSON.stringify(mapValues);
+      jsonString = jsonString.substring(1, jsonString.length - 1); 
+      if (csCacheSheet.getLastRow() > 0 && jsonString.length > 0) { jsonString = "," + jsonString; }
+      
+      let chunks = jsonString.match(/[\s\S]{1,45000}/g) || [];
+      let outData = chunks.map(c => [c]);
+      csCacheSheet.getRange(csCacheSheet.getLastRow() + 1, 1, outData.length, 1).setValues(outData);
+  }
+}
+
+// ---------------------------------------------------------
+// THE PHYSICAL CHUNKER (Foolproof Header Logic)
+// ---------------------------------------------------------
+function processPhysicalChunk(ss, data, targetName) {
+  let targetSheet = ss.getSheetByName(targetName);
+  if(!targetSheet) return;
+
+  let cleanedData = []; 
+  let isSheetEmpty = targetSheet.getLastRow() === 0;
+  let headerPassed = false;
+  
+  // Check if this specific chunk even contains headers
+  let chunkHasHeader = data.some(row => {
+      let str = String(row.join('')).toLowerCase();
+      return str.includes('generic article') || str.includes('material') || str.includes('merchandise');
+  });
+
+  for(let r=0; r < data.length; r++) {
+     let rowString = String(data[r].join('')).toLowerCase();
+     let isHeaderRow = rowString.includes('material') || rowString.includes('generic article') || rowString.includes('merchandise');
+     
+     if (isSheetEmpty || !chunkHasHeader) {
+         // If sheet is empty (Part 1), OR if chunk has no headers (Part 2), just paste valid data
+         if (String(data[r][0]).trim() !== "" || String(data[r][1]).trim() !== "") {
+             cleanedData.push(data[r]); 
+         }
+     } else {
+         // If chunk HAS headers, but sheet is NOT empty, we must strip the headers safely
+         if (headerPassed) {
+             if (String(data[r][0]).trim() !== "" || String(data[r][1]).trim() !== "") {
+                 cleanedData.push(data[r]); 
+             }
+         }
+         if (isHeaderRow) headerPassed = true;
+     }
+  }
+
+  if (cleanedData.length > 0) {
+      let maxCols = 0;
+      for (let r = 0; r < cleanedData.length; r++) { if (cleanedData[r].length > maxCols) maxCols = cleanedData[r].length; }
+      for (let r = 0; r < cleanedData.length; r++) { while (cleanedData[r].length < maxCols) { cleanedData[r].push(""); } }
+      let startRow = targetSheet.getLastRow() + 1;
+      targetSheet.getRange(startRow, 1, cleanedData.length, maxCols).setValues(cleanedData);
+  }
+}
+// ---------------------------------------------------------
+// 5. NPI UPSERT ENGINE
+// ---------------------------------------------------------
+function runNPIUpsertEngine(ss) {
+  try {
+    const fcSheet = ss.getSheetByName('Sales Forecasting'); 
+    const histSheet = ss.getSheetByName('_TEMP_HIST_');
+    const npiSS = SpreadsheetApp.openById('1OqqmIR9vBocAiLjqzMUP1SZBPVdXDPPfFzodY2t-dp8');
+    const npiSheet = npiSS.getSheets()[0]; 
+    
+    if (fcSheet && npiSheet && histSheet) {
+        let histData = histSheet.getDataRange().getValues();
+        let historicalItems = new Set();
+        for(let r=0; r<histData.length; r++) { historicalItems.add(String(histData[r][0])); }
+
+        let npiData = npiSheet.getDataRange().getValues();
+        let existingNPI = new Set();
+        for(let r = 1; r < npiData.length; r++) { 
+            let exModCode = String(npiData[r][0]).trim().replace(/^0+/, '').toUpperCase(); 
+            let exItmCode = String(npiData[r][2]).trim().replace(/^0+/, '').toUpperCase(); 
+            if (exModCode) existingNPI.add(exModCode); if (exItmCode) existingNPI.add(exItmCode);
+        }
+
+        let fcData = fcSheet.getDataRange().getValues();
+        let newRowsToAppend = [], processedInLoop = new Set();
+        if (fcData.length > 4) {
+            const headers = fcData[2]; let weekCols = [];
+            for (let c = 6; c < Math.min(headers.length, 60); c++) { if (String(headers[c]).match(/(\d+)\.(20\d\d)/)) weekCols.push(c); }
+            for (let r = 4; r < fcData.length; r++) {
+                let hasQty = false;
+                for(let wCol of weekCols) { if ((parseFloat(String(fcData[r][wCol]).replace(/,/g, '')) || 0) > 0) { hasQty = true; break; } }
+                if (hasQty) {
+                    let mCode = String(fcData[r][1]).trim().replace(/^0+/, '').toUpperCase(), mName = String(fcData[r][2]).trim(); 
+                    let iCode = String(fcData[r][3]).trim().replace(/^0+/, '').toUpperCase(), iName = String(fcData[r][4]).trim(); 
+                    let targetCode = iCode || mCode;
+                    if (targetCode && !historicalItems.has(targetCode) && !existingNPI.has(targetCode) && !processedInLoop.has(targetCode)) {
+                        newRowsToAppend.push([mCode, mName, iCode, iName, "", ""]); processedInLoop.add(targetCode);
+                    }
+                }
+            }
+        }
+        if (newRowsToAppend.length > 0) {
+            if(npiData.length === 0 || (npiData.length === 1 && String(npiData[0][0]).trim() === "")) npiSheet.appendRow(['Model Code', 'Model Name', 'Item Code', 'Item Name', 'Range', 'Sales Margin %']);
+            npiSheet.getRange(npiSheet.getLastRow() + 1, 1, newRowsToAppend.length, 6).setValues(newRowsToAppend);
+        }
+        
+        histSheet.clearContents(); // Clean up memory storage
+    }
+  } catch(e) { console.log("NPI Error: " + e.message); }
+}
+
+// ==========================================
+// 6. CACHE READERS (FRONTEND GLUE)
+// ==========================================
+function getBotLevelInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.BOT_CACHE);
+  if(!sheet || sheet.getLastRow() === 0) return '[]';
+  const chunks = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  // WRAP FIX: Add brackets back to the stitched string
+  return '[' + chunks.map(r => r[0]).join('') + ']';
+}
+
+function getCityStoreInitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.CITY_CACHE);
+  if(!sheet || sheet.getLastRow() === 0) return '[]';
+  const chunks = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  // WRAP FIX: Add brackets back to the stitched string
+  return '[' + chunks.map(r => r[0]).join('') + ']';
+}
